@@ -20,11 +20,6 @@ class ParseArgvError(Exception):
     """Failure to parse argv into args and kwargs based on function parameters and docstring."""
 
 
-def info(message):
-    """Print a status message for the user to stderr."""
-    print(message, file=sys.stderr)
-
-
 def magicli():
     """Parses command-line arguments and calls the appropriate function."""
     name = Path(sys.argv[0]).name.replace("-", "_")
@@ -329,6 +324,11 @@ def detect_path(glob, extensions):
     """Returns only a single path of a glob if it ends with one of the provided extensions."""
     paths = [path for path in Path().glob(glob) if path.suffix in extensions]
     return paths[0] if len(paths) == 1 else None
+
+
+def info(message):
+    """Print a status message for the user to stderr."""
+    print(message, file=sys.stderr)
 
 
 def cli(name="", author="", email="", description="", homepage=""):
