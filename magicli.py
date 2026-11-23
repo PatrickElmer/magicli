@@ -77,14 +77,22 @@ def call(function, argv, module=None, name=None):
     )
     kwargs = vars(parser.parse_intermixed_args(argv))
 
+    args = pop_positional_args(parameters, kwargs)
+    function(*args, **kwargs)
+
+
+def pop_positional_args(parameters, kwargs):
+    """
+    Removes the values of positional-only and `*args` parameters from `kwargs`
+    and returns them as a list, since these cannot be passed by keyword.
+    """
     args = []
     for parameter in parameters.values():
         if parameter.kind is parameter.POSITIONAL_ONLY:
             args.append(kwargs.pop(parameter.name, parameter.default))
         elif parameter.kind is parameter.VAR_POSITIONAL:
             args.extend(kwargs.pop(parameter.name, []))
-
-    function(*args, **kwargs)
+    return args
 
 
 def build_parser(parameters, docstring):
