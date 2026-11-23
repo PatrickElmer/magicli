@@ -179,7 +179,9 @@ def help_message(help_function, obj, *args, error=None):
     using the provided `help_function`.
     """
     message = inspect.getdoc(obj) or help_function(obj, *args)
-    return (error + "\n\n" if error else "") + message if message else 1
+    if not message:
+        return 1
+    return f"{error}\n\n{message}" if error else message
 
 
 def help_from_function(function, name=None, module=None):
