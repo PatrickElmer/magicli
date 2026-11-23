@@ -64,12 +64,12 @@ def is_command(argv, module):
 def call(function, argv, module=None, name=None):
     """
     Converts arguments to function parameters and calls the function.
-    Displays a help message if an exception occurs.
+    Exits with a help message if the arguments cannot be parsed.
     """
     docstring = inspect.getdoc(function) or ""
     parameters = inspect.signature(function, eval_str=True).parameters
 
-    check_for_help_and_version(argv, parameters, docstring, module, function)
+    check_for_help_and_version(argv, parameters, docstring, module, function, name)
 
     parser = build_parser(parameters, docstring)
     parser.error = lambda message: sys.exit(
@@ -146,12 +146,15 @@ def get_type(parameter):
     return str
 
 
-def check_for_help_and_version(argv, parameters, docstring, module, function):
-    """Displays version information if --version is specified in the docstring."""
+def check_for_help_and_version(argv, parameters, docstring, module, function, name):
+    """
+    Displays the help message for `--help` or `-h`, and version information
+    if `--version` is specified in the docstring.
+    """
     if not module or len(argv) != 1:
         return
     if argv[0] in ("--help", "-h") and "help" not in parameters:
-        print(help_message(help_from_function, function, None, module))
+        print(help_message(help_from_function, function, name, module))
         sys.exit()
     args = {
         "--version": "--version",
