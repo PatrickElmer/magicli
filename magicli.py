@@ -31,14 +31,14 @@ def magicli():
     argv = sys.argv[1:]
 
     if name == "magicli":
-        raise SystemExit(call(cli, argv, sys.modules["magicli"]))
+        sys.exit(call(cli, argv, sys.modules["magicli"]))
 
     module = load_module(name)
 
     if function := get_function_from_argv(argv, module, name):
         function()
     else:
-        raise SystemExit(help_message(help_from_module, module))
+        sys.exit(help_message(help_from_module, module))
 
 
 def get_function_from_argv(argv, module, name):
@@ -170,7 +170,7 @@ def check_for_help_and_version(argv, parameters, docstring, module, function):
         return
     if argv[0] in ("--help", "-h") and "help" not in parameters:
         print(help_message(help_from_function, function, None, module))
-        raise SystemExit
+        sys.exit()
     args = {
         "--version": "--version",
         "-v": "-v, --version",
@@ -178,7 +178,7 @@ def check_for_help_and_version(argv, parameters, docstring, module, function):
     }
     if (doc := args.get(argv[0])) and doc in docstring and "version" not in parameters:
         print(get_version(module))
-        raise SystemExit
+        sys.exit()
 
 
 def help_message(help_function, obj, *args, error=None):
@@ -234,8 +234,8 @@ def load_module(name):
     """Load module from name"""
     try:
         return importlib.import_module(name)
-    except ModuleNotFoundError as exc:
-        raise SystemExit(f"{name}: command not found") from exc
+    except ModuleNotFoundError:
+        sys.exit(f"{name}: command not found")
 
 
 def get_commands(module):
@@ -271,7 +271,7 @@ def get_project_name():
     if name := input("CLI name: "):
         return name
 
-    raise SystemExit(1)
+    sys.exit(1)
 
 
 def get_output(command):
@@ -354,7 +354,7 @@ def cli(name="", author="", email="", description="", homepage=""):
         pyproject.exists()
         and input("Overwrite existing pyproject.toml? (yN) ").strip().lower() != "y"
     ):
-        raise SystemExit(1)
+        sys.exit(1)
 
     name = name or get_project_name()
 
