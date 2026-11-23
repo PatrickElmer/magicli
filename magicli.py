@@ -27,15 +27,15 @@ def info(message):
 
 def magicli():
     """Parses command-line arguments and calls the appropriate function."""
-    name = Path(sys.argv[0]).name
+    name = Path(sys.argv[0]).name.replace("-", "_")
     argv = sys.argv[1:]
 
     if name == "magicli":
         raise SystemExit(call(cli, argv, sys.modules["magicli"]))
 
-    module = load_module(name.replace("-", "_"))
+    module = load_module(name)
 
-    if function := get_function_from_argv(argv, module, name.replace("-", "_")):
+    if function := get_function_from_argv(argv, module, name):
         function()
     else:
         raise SystemExit(help_message(help_from_module, module))
