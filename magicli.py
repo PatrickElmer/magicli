@@ -16,10 +16,6 @@ from importlib import metadata
 from pathlib import Path
 
 
-class ParseArgvError(Exception):
-    """Failure to parse argv into args and kwargs based on function parameters and docstring."""
-
-
 def magicli():
     """Parses command-line arguments and calls the appropriate function."""
     name = Path(sys.argv[0]).name.replace("-", "_")
@@ -75,12 +71,11 @@ def call(function, argv, module=None, name=None):
 
     check_for_help_and_version(argv, parameters, docstring, module, function)
 
-    try:
-        kwargs = vars(build_parser(parameters, docstring).parse_intermixed_args(argv))
-    except ParseArgvError as exc:
-        raise SystemExit(
-            help_message(help_from_function, function, name, module, error=exc.args[0])
-        )
+    parser = build_parser(parameters, docstring)
+    parser.error = lambda message: sys.exit(
+        help_message(help_from_function, function, name, module, error=message)
+    )
+    kwargs = vars(parser.parse_intermixed_args(argv))
 
     args = []
     for parameter in parameters.values():
@@ -92,19 +87,12 @@ def call(function, argv, module=None, name=None):
     function(*args, **kwargs)
 
 
-class _Parser(argparse.ArgumentParser):
-    """Argument parser that raises `ParseArgvError` instead of exiting."""
-
-    def error(self, message):
-        raise ParseArgvError(message)
-
-
 def build_parser(parameters, docstring):
     """
     Builds an argument parser from function parameters. Short options are
     read from the docstring, e.g. `-t, --times`.
     """
-    parser = _Parser(add_help=False, allow_abbrev=False)
+    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     shorts = {
         long.replace("-", "_"): short
         for short, long in re.findall(r"(?<![\w-])-(\w), --([\w-]+)", docstring)
