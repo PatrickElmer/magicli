@@ -11,7 +11,6 @@ import inspect
 import re
 import subprocess
 import sys
-from functools import partial
 from importlib import metadata
 from pathlib import Path
 
@@ -22,23 +21,17 @@ def magicli():
     argv = sys.argv[1:]
 
     if name == "magicli":
-        sys.exit(call(cli, argv, sys.modules["magicli"]))
+        call(cli, argv, sys.modules[__name__])
+        return
 
     module = load_module(name)
 
-    if function := get_function_from_argv(argv, module, name):
-        function()
+    if function := is_command(argv, module):
+        call(function, argv[1:], module, name)
+    elif inspect.isfunction(function := getattr(module, name, None)):
+        call(function, argv, module)
     else:
         sys.exit(help_message(help_from_module, module))
-
-
-def get_function_from_argv(argv, module, name):
-    """Returns the module's function to call based on argv."""
-    if function := is_command(argv, module):
-        return partial(call, function, argv[1:], module, name)
-    if inspect.isfunction(function := getattr(module, name, None)):
-        return partial(call, function, argv, module)
-    return None
 
 
 def is_public_function(module, name):
