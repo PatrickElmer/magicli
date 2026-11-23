@@ -109,6 +109,7 @@ def build_parser(parameters, docstring):
         name, kind = parameter.name, parameter.kind
         cast_to = get_type(parameter)
         positional = {"type": cast_to, "default": argparse.SUPPRESS}
+        nargs = None if parameter.default is parameter.empty else "?"
 
         if kind is parameter.VAR_KEYWORD:
             continue
@@ -116,30 +117,20 @@ def build_parser(parameters, docstring):
             parser.add_argument(name, nargs="*", **positional)
             continue
         if kind is parameter.POSITIONAL_ONLY:
-            parser.add_argument(
-                name,
-                nargs=None if parameter.default is parameter.empty else "?",
-                **positional,
-            )
+            parser.add_argument(name, nargs=nargs, **positional)
             continue
 
         flags = list(dict.fromkeys([f"--{name.replace('_', '-')}", f"--{name}"]))
         if name in shorts:
             flags.insert(0, f"-{shorts[name]}")
         opts = {"dest": name, "default": argparse.SUPPRESS}
-        if cast_to is bool:
+        if cast_to in (bool, type(None)):
             parser.add_argument(
                 *flags, action="store_const", const=not parameter.default, **opts
             )
-        elif cast_to is type(None):
-            parser.add_argument(*flags, action="store_const", const=True, **opts)
         else:
             parser.add_argument(*flags, type=cast_to, **opts)
-            parser.add_argument(
-                name,
-                nargs=None if parameter.default is parameter.empty else "?",
-                **positional,
-            )
+            parser.add_argument(name, nargs=nargs, **positional)
     return parser
 
 
