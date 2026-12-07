@@ -24,21 +24,23 @@
 
 <main>
   <section id="hero" aria-labelledby="hero-h">
-    <hgroup>
-      <h1 id="hero-h">Python functions in.<br><mark>Command-line</mark><br>tools out.</h1>
-      <p>magicli turns the functions in your Python file into a command-line tool. No boilerplate.</p>
-    </hgroup>
+    <div>
+      <hgroup>
+        <h1 id="hero-h">Python functions in.<br><mark>Command-line</mark><br>tools out.</h1>
+        <p>magicli turns the functions in your Python file into a command-line tool. No boilerplate.</p>
+      </hgroup>
 
-    <ul>
-      <li><strong>Commands:</strong> <code>dice</code>, named like the file, is the main command. <code>d20</code> becomes <code>dice d20</code>.</li>
-      <li><strong>Arguments and options:</strong> no default makes an argument, <code>dice 6</code>. A default makes an option, <code>--count 3</code>.</li>
-      <li><strong>Types:</strong> values are cast by annotation, <code>sides: int</code>, or by default, <code>count=1</code>.</li>
-      <li><strong>Help:</strong> <code>--help</code> prints the usage.</li>
-    </ul>
+      <ul>
+        <li><strong>Commands:</strong> <code>dice</code>, named like the file, is the main command. <code>d20</code> becomes <code>dice d20</code>.</li>
+        <li><strong>Arguments and options:</strong> no default makes an argument, <code>dice 6</code>. A default makes an option, <code>--count 3</code>.</li>
+        <li><strong>Types:</strong> values are cast by annotation, <code>sides: int</code>, or by default, <code>count=1</code>.</li>
+        <li><strong>Help:</strong> <code>--help</code> prints the usage.</li>
+      </ul>
+    </div>
 
     <div>
       <article>
-        <header><span class="step">1</span>Write dice.py</header>
+        <header>dice.py</header>
 <pre><code><span class="k">import</span> random
 
 <span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-main">dice<span role="tooltip" id="tip-main">Same name as the file: the main command, <code>dice</code>.</span></span>(<span tabindex="0" aria-describedby="tip-arg">sides<span role="tooltip" id="tip-arg">No default value: a positional argument, as in <code>dice 6</code>.</span></span>: <span tabindex="0" aria-describedby="tip-type">int<span role="tooltip" id="tip-type">Type annotation: the argument is cast from a string to <code>int</code>.</span></span>):
@@ -49,42 +51,41 @@
         dice(<span class="n">20</span>)</code></pre>
       </article>
       <figure>
-        <figcaption><span class="step">3</span>Run it</figcaption>
-        <div role="tablist" aria-label="Example commands">
-          <button role="tab" id="tab-roll" aria-controls="run-roll" aria-selected="true">dice 6</button>
-          <button role="tab" id="tab-d20" aria-controls="run-d20" aria-selected="false" tabindex="-1">dice d20</button>
-          <button role="tab" id="tab-help" aria-controls="run-help" aria-selected="false" tabindex="-1">dice --help</button>
-          <button role="tab" id="tab-d20-help" aria-controls="run-d20-help" aria-selected="false" tabindex="-1">dice d20 --help</button>
+        <div role="tablist" aria-label="Set up and run">
+          <button role="tab" id="tab-setup" aria-controls="start" aria-selected="true">Setup</button>
+          <button role="tab" id="tab-run" aria-controls="run" aria-selected="false" tabindex="-1">Run</button>
+          <button role="tab" id="tab-help" aria-controls="help" aria-selected="false" tabindex="-1">Help</button>
+        </div>
+        <div id="start" role="tabpanel" aria-labelledby="tab-setup">
+<pre><kbd>pip install magicli</kbd>
+<kbd>git init &amp;&amp; git tag 1.0.0</kbd>  <span class="c"># tag is optional</span>
+<kbd>magicli</kbd>                    <span class="c"># creates pyproject.toml</span>
+<kbd>pip install .</kbd>              <span class="c"># installs your CLI</span></pre>
+          <button type="button">Copy</button>
+          <p role="status" aria-live="polite"></p>
         </div>
         <!-- Output of magicli 2.2.1; `dice d20 --help` shows the output expected once sub-command help is fixed in magicli -->
-<pre id="run-roll" role="tabpanel" aria-labelledby="tab-roll" tabindex="0"><kbd>dice 6</kbd>
-<samp>5</samp></pre>
-<pre id="run-d20" role="tabpanel" aria-labelledby="tab-d20" tabindex="0" hidden><kbd>dice d20</kbd>
-<samp>16</samp></pre>
-<pre id="run-help" role="tabpanel" aria-labelledby="tab-help" tabindex="0" hidden><kbd>dice --help</kbd>
+<pre id="run" role="tabpanel" aria-labelledby="tab-run" tabindex="0" hidden><kbd>dice 6</kbd>
+<samp>5</samp>
+<kbd>dice d20</kbd>
+<samp>16</samp>
+<kbd>dice d20 --count 3</kbd>
+<samp>19
+4
+20</samp></pre>
+<pre id="help" role="tabpanel" aria-labelledby="tab-help" tabindex="0" hidden><kbd>dice --help</kbd>
 <samp>usage:
   dice sides
   dice &lt;command&gt;
 
 commands:
-  d20</samp></pre>
-<pre id="run-d20-help" role="tabpanel" aria-labelledby="tab-d20-help" tabindex="0" hidden><kbd>dice d20 --help</kbd>
+  d20</samp>
+<kbd>dice d20 --help</kbd>
 <samp>usage:
   dice d20 [--count]</samp></pre>
       </figure>
     </div>
 
-    <section id="start" aria-label="Quick start">
-      <header><span class="step">2</span>Set it up</header>
-      <div>
-<pre><code>pip install magicli
-git init &amp;&amp; git tag 1.0.0  <span class="c"># tag is optional</span>
-magicli                    <span class="c"># creates pyproject.toml</span>
-pip install .              <span class="c"># installs your CLI</span></code></pre>
-        <button type="button">Copy</button>
-      </div>
-      <p role="status" aria-live="polite"></p>
-    </section>
   </section>
 </main>
 
