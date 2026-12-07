@@ -1,0 +1,99 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>magicli — Python functions in, command-line tools out</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Sora:wght@700&amp;family=Gabarito:wght@700;900&amp;display=swap">
+<link rel="icon" href="assets/logo.svg" type="image/svg+xml">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header>
+  <nav aria-label="Main">
+    <ul>
+      <li><a href="#" aria-label="magicli home"><svg width="34" height="34" viewBox="0 0 120 120" aria-hidden="true"><use href="assets/logo.svg#logo"/></svg><strong>magi<b>cli</b></strong></a></li>
+    </ul>
+    <ul>
+      <li><a href="https://github.com/patrickelmer/magicli">GitHub</a></li>
+      <li><button aria-label="Switch colour theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/sun.svg#sun"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/moon.svg#moon"/></svg></button></li>
+    </ul>
+  </nav>
+</header>
+
+<main>
+  <section id="hero" aria-labelledby="hero-h">
+    <hgroup>
+      <h1 id="hero-h">Python functions in.<br><mark>Command-line</mark><br>tools out.</h1>
+      <p>magicli turns the functions in your Python file into a command-line tool. No boilerplate.</p>
+    </hgroup>
+
+    <ul>
+      <li><strong>Commands:</strong> <code>dice</code>, named like the file, is the main command. <code>d20</code> becomes <code>dice d20</code>.</li>
+      <li><strong>Arguments and options:</strong> no default makes an argument, <code>dice 6</code>. A default makes an option, <code>--count 3</code>.</li>
+      <li><strong>Types:</strong> values are cast by annotation, <code>sides: int</code>, or by default, <code>count=1</code>.</li>
+      <li><strong>Help:</strong> <code>--help</code> prints the usage.</li>
+    </ul>
+
+    <div>
+      <article>
+        <header><span class="step">1</span>Write dice.py</header>
+<pre><code><span class="k">import</span> random
+
+<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-main">dice<span role="tooltip" id="tip-main">Same name as the file: the main command, <code>dice</code>.</span></span>(<span tabindex="0" aria-describedby="tip-arg">sides<span role="tooltip" id="tip-arg">No default value: a positional argument, as in <code>dice 6</code>.</span></span>: <span tabindex="0" aria-describedby="tip-type">int<span role="tooltip" id="tip-type">Type annotation: the argument is cast from a string to <code>int</code>.</span></span>):
+    print(random.randint(<span class="n">1</span>, sides))
+
+<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-cmd">d20<span role="tooltip" id="tip-cmd">Every other function becomes a sub-command: <code>dice d20</code>.</span></span>(<span tabindex="0" aria-describedby="tip-opt">count<span role="tooltip" id="tip-opt">Has a default value: an option, as in <code>dice d20 --count 3</code>.</span></span>=<span class="n" tabindex="0" aria-describedby="tip-default">1<span role="tooltip" id="tip-default">The option is cast to the type of its default, here <code>int</code>.</span></span>):
+    <span class="k">for</span> _ <span class="k">in</span> range(count):
+        dice(<span class="n">20</span>)</code></pre>
+      </article>
+      <figure>
+        <figcaption><span class="step">3</span>Run it</figcaption>
+        <div role="tablist" aria-label="Example commands">
+          <button role="tab" id="tab-roll" aria-controls="run-roll" aria-selected="true">dice 6</button>
+          <button role="tab" id="tab-d20" aria-controls="run-d20" aria-selected="false" tabindex="-1">dice d20</button>
+          <button role="tab" id="tab-help" aria-controls="run-help" aria-selected="false" tabindex="-1">dice --help</button>
+          <button role="tab" id="tab-d20-help" aria-controls="run-d20-help" aria-selected="false" tabindex="-1">dice d20 --help</button>
+        </div>
+        <!-- Output of magicli 2.2.1; `dice d20 --help` shows the output expected once sub-command help is fixed in magicli -->
+<pre id="run-roll" role="tabpanel" aria-labelledby="tab-roll" tabindex="0"><kbd>dice 6</kbd>
+<samp>5</samp></pre>
+<pre id="run-d20" role="tabpanel" aria-labelledby="tab-d20" tabindex="0" hidden><kbd>dice d20</kbd>
+<samp>16</samp></pre>
+<pre id="run-help" role="tabpanel" aria-labelledby="tab-help" tabindex="0" hidden><kbd>dice --help</kbd>
+<samp>usage:
+  dice sides
+  dice &lt;command&gt;
+
+commands:
+  d20</samp></pre>
+<pre id="run-d20-help" role="tabpanel" aria-labelledby="tab-d20-help" tabindex="0" hidden><kbd>dice d20 --help</kbd>
+<samp>usage:
+  dice d20 [--count]</samp></pre>
+      </figure>
+    </div>
+
+    <section id="start" aria-label="Quick start">
+      <header><span class="step">2</span>Set it up</header>
+      <div>
+<pre><code>pip install magicli
+git init &amp;&amp; git tag 1.0.0  <span class="c"># tag is optional</span>
+magicli                    <span class="c"># creates pyproject.toml</span>
+pip install .              <span class="c"># installs your CLI</span></code></pre>
+        <button type="button">Copy</button>
+      </div>
+      <p role="status" aria-live="polite"></p>
+    </section>
+  </section>
+</main>
+
+<footer>
+  <svg width="24" height="24" viewBox="0 0 120 120" aria-hidden="true"><use href="assets/logo.svg#logo"/></svg>
+  <small><strong>magi<b>cli</b></strong> · GPL-3.0</small>
+  <a href="https://github.com/patrickelmer/magicli">github.com/patrickelmer/magicli</a>
+</footer>
+
+<script src="script.js"></script>
+</body>
+</html>
