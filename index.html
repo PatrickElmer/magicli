@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>magicli — Python functions in, command-line tools out</title>
+<title>magicli – Turns function signatures of a Python file into a CLI</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Geist:wght@400;500;600&amp;family=Sora:wght@700&amp;family=Gabarito:wght@700;900&amp;display=swap">
 <link rel="icon" href="assets/logo.svg" type="image/svg+xml">
 <link rel="stylesheet" href="style.css">
@@ -17,7 +17,7 @@
     </ul>
     <ul>
       <li><a href="https://github.com/patrickelmer/magicli">GitHub</a></li>
-      <li><button aria-label="Switch colour theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/sun.svg#sun"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/moon.svg#moon"/></svg></button></li>
+      <li><button aria-label="Switch color theme"><svg class="sun" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/sun.svg#sun"/></svg><svg class="moon" width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><use href="assets/moon.svg#moon"/></svg></button></li>
     </ul>
   </nav>
 </header>
@@ -26,15 +26,15 @@
   <section id="hero" aria-labelledby="hero-h">
     <div>
       <hgroup>
-        <h1 id="hero-h">Python functions in.<br><mark>Command-line</mark><br>tools out.</h1>
-        <p>magicli turns the functions in your Python file into a command-line tool. No boilerplate.</p>
+        <h1 id="hero-h">Turns function signatures of a Python file into a <mark>CLI</mark></h1>
+        <p>magicli maps command-line arguments to the functions of your module, based on their signatures. No argument parser, no decorators, no extra dependencies.</p>
       </hgroup>
 
       <ul>
-        <li><strong>Commands:</strong> <code>dice</code>, named like the file, is the main command. <code>d20</code> becomes <code>dice d20</code>.</li>
-        <li><strong>Arguments and options:</strong> no default makes an argument, <code>dice 6</code>. A default makes an option, <code>--count 3</code>.</li>
-        <li><strong>Types:</strong> values are cast by annotation, <code>sides: int</code>, or by default, <code>count=1</code>.</li>
-        <li><strong>Help:</strong> <code>--help</code> prints the usage.</li>
+        <li><strong>Commands:</strong> <code>dice</code> is the main command, <code>d20</code> a sub-command.</li>
+        <li><strong>Arguments and options:</strong> positional and optional arguments based on default value.</li>
+        <li><strong>Types:</strong> values are cast based on annotation or default value.</li>
+        <li><strong>Help:</strong> <code>--help</code> or <code>-h</code> prints the usage line built from its signature.</li>
       </ul>
     </div>
 
@@ -43,15 +43,15 @@
         <header>dice.py</header>
 <pre><code><span class="k">import</span> random
 
-<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-main">dice<span role="tooltip" id="tip-main">Same name as the file: the main command, <code>dice</code>.</span></span>(<span tabindex="0" aria-describedby="tip-arg">sides<span role="tooltip" id="tip-arg">No default value: a positional argument, as in <code>dice 6</code>.</span></span>: <span tabindex="0" aria-describedby="tip-type">int<span role="tooltip" id="tip-type">Type annotation: the argument is cast from a string to <code>int</code>.</span></span>):
+<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-main">dice<span role="tooltip" id="tip-main">Must be the same name as the file and CLI name.</span></span>(<span tabindex="0" aria-describedby="tip-arg">sides<span role="tooltip" id="tip-arg">No default: a required positional argument.</span></span>: <span tabindex="0" aria-describedby="tip-type">int<span role="tooltip" id="tip-type">Type annotation: the argument is cast to <code>int</code>.</span></span>):
     print(random.randint(<span class="n">1</span>, sides))
 
-<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-cmd">d20<span role="tooltip" id="tip-cmd">Every other function becomes a sub-command: <code>dice d20</code>.</span></span>(<span tabindex="0" aria-describedby="tip-opt">count<span role="tooltip" id="tip-opt">Has a default value: an option, as in <code>dice d20 --count 3</code>.</span></span>=<span class="n" tabindex="0" aria-describedby="tip-default">1<span role="tooltip" id="tip-default">The option is cast to the type of its default, here <code>int</code>.</span></span>):
+<span class="k">def</span> <span class="f" tabindex="0" aria-describedby="tip-cmd">d20<span role="tooltip" id="tip-cmd">Other functions become sub-commands.</span></span>(<span tabindex="0" aria-describedby="tip-opt">count<span role="tooltip" id="tip-opt">Default value: an optional argument.</span></span>=<span class="n" tabindex="0" aria-describedby="tip-default">1<span role="tooltip" id="tip-default">Default type: the argument is cast to <code>int</code>.</span></span>):
     <span class="k">for</span> _ <span class="k">in</span> range(count):
         dice(<span class="n">20</span>)</code></pre>
       </article>
       <figure>
-        <div role="tablist" aria-label="Set up and run">
+        <div role="tablist" aria-label="Terminal">
           <button role="tab" id="tab-setup" aria-controls="start" aria-selected="true">Setup</button>
           <button role="tab" id="tab-run" aria-controls="run" aria-selected="false" tabindex="-1">Run</button>
           <button role="tab" id="tab-help" aria-controls="help" aria-selected="false" tabindex="-1">Help</button>
