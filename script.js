@@ -29,17 +29,18 @@ for (const list of document.querySelectorAll('[role="tablist"]')) {
   });
 }
 
-const copyStatus = document.querySelector('#start [role="status"]');
-document.querySelector('#start button').addEventListener('click', (e) => {
-  const button = e.currentTarget;
-  // strip # comments: interactive zsh does not treat them as comments
-  const commands = button.previousElementSibling.textContent.replace(/\s+#.*$/gm, '');
-  navigator.clipboard?.writeText(commands).then(() => {
-    button.textContent = 'Copied ✓';
-    copyStatus.textContent = 'Commands copied to clipboard';
-    setTimeout(() => { button.textContent = 'Copy'; copyStatus.textContent = ''; }, 1600);
+for (const button of document.querySelectorAll('figure div[role="tabpanel"] button')) {
+  button.addEventListener('click', () => {
+    const status = button.nextElementSibling;
+    // copies only the <kbd> commands, without the # comments
+    const commands = Array.from(button.previousElementSibling.querySelectorAll('kbd'), (kbd) => kbd.textContent).join(' && ');
+    navigator.clipboard?.writeText(commands).then(() => {
+      button.textContent = 'Copied ✓';
+      status.textContent = 'Commands copied to clipboard';
+      setTimeout(() => { button.textContent = 'Copy'; status.textContent = ''; }, 1600);
+    });
   });
-});
+}
 
 document.addEventListener('keydown', (e) => {
   if (e.key === 'Escape' && document.activeElement.matches('[aria-describedby]')) document.activeElement.blur();

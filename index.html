@@ -52,13 +52,21 @@
       </article>
       <figure>
         <div role="tablist" aria-label="Terminal">
-          <button role="tab" id="tab-setup" aria-controls="start" aria-selected="true">Setup</button>
+          <button role="tab" id="tab-git" aria-controls="git" aria-selected="false" tabindex="-1">Git</button>
+          <button role="tab" id="tab-setup" aria-controls="setup" aria-selected="true">Setup</button>
           <button role="tab" id="tab-run" aria-controls="run" aria-selected="false" tabindex="-1">Run</button>
           <button role="tab" id="tab-help" aria-controls="help" aria-selected="false" tabindex="-1">Help</button>
         </div>
-        <div id="start" role="tabpanel" aria-labelledby="tab-setup">
+        <div id="git" role="tabpanel" aria-labelledby="tab-git" hidden>
+<pre><kbd>git init</kbd>
+<kbd>git add .</kbd>
+<kbd>git commit -m "Initial commit"</kbd>
+<kbd>git tag 1.0.0</kbd>  <span class="c"># optional</span></pre>
+          <button type="button">Copy</button>
+          <p role="status" aria-live="polite"></p>
+        </div>
+        <div id="setup" role="tabpanel" aria-labelledby="tab-setup">
 <pre><kbd>pip install magicli</kbd>
-<kbd>git init &amp;&amp; git tag 1.0.0</kbd>  <span class="c"># tag is optional</span>
 <kbd>magicli</kbd>                    <span class="c"># creates pyproject.toml</span>
 <kbd>pip install .</kbd>              <span class="c"># installs your CLI</span></pre>
           <button type="button">Copy</button>

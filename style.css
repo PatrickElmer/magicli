@@ -75,11 +75,11 @@ pre [aria-describedby]{position:relative;cursor:help;text-decoration:underline d
 [role="tooltip"] code{color:inherit;font-size:.95em}
 [aria-describedby]:hover>[role="tooltip"],[aria-describedby]:focus>[role="tooltip"]{display:block}
 
-#start{position:relative}
-#start pre{white-space:pre;overflow-x:auto}
-#start button{position:absolute;top:12px;right:12px;height:30px;padding:0 10px;font:500 12px var(--sans);
+figure div[role="tabpanel"]{position:relative}
+figure div[role="tabpanel"] pre{white-space:pre;overflow-x:auto}
+figure div[role="tabpanel"] button{position:absolute;top:12px;right:12px;height:30px;padding:0 10px;font:500 12px var(--sans);
   color:#9AA8C4;border:1px solid rgba(255,255,255,.15);border-radius:7px}
-#start button:hover{color:#F3EFE4;border-color:#FFDC57}
+figure div[role="tabpanel"] button:hover{color:#F3EFE4;border-color:#FFDC57}
 
 body>footer{border-top:1px solid var(--bd);padding-block:18px;display:flex;flex-wrap:wrap;gap:16px;align-items:center;color:var(--mu);font-size:14px}
 footer small{font-size:inherit}
