@@ -1,4 +1,7 @@
 from inspect import Parameter
+from typing import Optional
+
+import pytest
 
 from magicli import call, get_type
 
@@ -45,6 +48,7 @@ def test_call_with_every_parameter_kind():
         "5",
         "7",
         "8",
+        "--name",
         "bob",
         "--count",
         "4",
@@ -66,3 +70,71 @@ def test_call_with_every_parameter_kind():
         "times": 9,
         "extra": {},
     }
+
+
+def test_positional_or_keyword_before_var_positional():
+    received = []
+
+    def f(x, *rest):
+        received.append((x, rest))
+
+    call(f, ["1", "2", "3"])
+    assert received == [("1", ("2", "3"))]
+
+
+# Optional[int] and int | None are different types before Python 3.14
+@pytest.mark.parametrize(
+    "annotation",
+    [Optional[int], int | None],  # noqa: UP045
+    ids=["Optional", "union"],
+)
+def test_optional_annotation(annotation):
+    received = []
+
+    def f(n=None):
+        received.append(n)
+
+    f.__annotations__["n"] = annotation
+    call(f, ["--n", "3"])
+    assert received == [3]
+
+
+def test_required_bool_missing_exits_with_help():
+    def f(flag: bool): ...
+
+    with pytest.raises(SystemExit):
+        call(f, [])
+
+
+def test_required_bool_flag_is_true():
+    received = []
+
+    def f(flag: bool):
+        received.append(flag)
+
+    call(f, ["--flag"])
+    assert received == [True]
+
+
+def test_keyword_only_rejects_positional_value():
+    def f(x, *, k="d"): ...
+
+    with pytest.raises(SystemExit, match="unrecognized arguments: 2"):
+        call(f, ["1", "2"])
+
+
+def test_option_and_positional_for_same_parameter_is_an_error():
+    def f(x="p", y="q"): ...
+
+    with pytest.raises(SystemExit):
+        call(f, ["--x", "1", "2"])
+
+
+def test_positional_only_bool_false():
+    received = []
+
+    def f(x: bool = False, /):
+        received.append(x)
+
+    call(f, ["False"])
+    assert received == [False]

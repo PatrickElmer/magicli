@@ -11,6 +11,8 @@ import inspect
 import re
 import subprocess
 import sys
+import types
+import typing
 from importlib import metadata
 from pathlib import Path
 
@@ -78,10 +80,14 @@ def pop_positional_args(parameters, kwargs):
     """
     Removes the values of positional-only and `*args` parameters from `kwargs`
     and returns them as a list, since these cannot be passed by keyword.
+    With `*args`, the parameters before it must be passed positionally too.
     """
+    has_var_positional = any(p.kind is p.VAR_POSITIONAL for p in parameters.values())
     args = []
     for parameter in parameters.values():
-        if parameter.kind is parameter.POSITIONAL_ONLY:
+        if parameter.kind is parameter.POSITIONAL_ONLY or (
+            has_var_positional and parameter.kind is parameter.POSITIONAL_OR_KEYWORD
+        ):
             args.append(kwargs.pop(parameter.name, parameter.default))
         elif parameter.kind is parameter.VAR_POSITIONAL:
             args.extend(kwargs.pop(parameter.name, []))
@@ -101,8 +107,12 @@ def build_parser(parameters, docstring):
     for parameter in parameters.values():
         name, kind = parameter.name, parameter.kind
         cast_to = get_type(parameter)
-        positional = {"type": cast_to, "default": argparse.SUPPRESS}
-        nargs = None if parameter.default is parameter.empty else "?"
+        required = parameter.default is parameter.empty
+        positional = {
+            "type": to_bool if cast_to is bool else cast_to,
+            "default": argparse.SUPPRESS,
+        }
+        nargs = None if required else "?"
 
         if kind is parameter.VAR_KEYWORD:
             continue
@@ -119,24 +129,52 @@ def build_parser(parameters, docstring):
         opts = {"dest": name, "default": argparse.SUPPRESS}
         if cast_to in (bool, type(None)):
             parser.add_argument(
-                *flags, action="store_const", const=not parameter.default, **opts
+                *flags,
+                action="store_const",
+                const=required or not parameter.default,
+                required=required,
+                **opts,
             )
+        elif kind is parameter.KEYWORD_ONLY:
+            parser.add_argument(*flags, type=cast_to, required=required, **opts)
         else:
             parser.add_argument(*flags, type=cast_to, **opts)
-            parser.add_argument(name, nargs=nargs, **positional)
+            parser.add_argument(name, nargs=nargs, action=_StoreOnce, **positional)
     return parser
+
+
+class _StoreOnce(argparse.Action):
+    """Stores a positional value unless the same parameter was given as option."""
+
+    def __call__(self, parser, namespace, values, option_string=None):
+        if hasattr(namespace, self.dest):
+            raise argparse.ArgumentError(self, "given as option and positional")
+        setattr(namespace, self.dest, values)
 
 
 def get_type(parameter):
     """
     Determines the type based on function signature annotations or defaults.
-    Falls back to `str` if neither is available.
+    Falls back to `str` if neither is available. `Optional[X]` and `X | None`
+    are treated as `X`.
     """
+    if typing.get_origin(parameter.annotation) in (typing.Union, types.UnionType):
+        args = [a for a in typing.get_args(parameter.annotation) if a is not type(None)]
+        return args[0] if len(args) == 1 else str
     if parameter.annotation is not parameter.empty:
         return parameter.annotation
     if parameter.default is not parameter.empty:
         return type(parameter.default)
     return str
+
+
+def to_bool(value):
+    """Converts a command-line value like `true` or `0` to bool."""
+    if value.lower() in ("true", "1"):
+        return True
+    if value.lower() in ("false", "0"):
+        return False
+    raise argparse.ArgumentTypeError(f"invalid bool value: {value!r}")
 
 
 def check_for_help_and_version(argv, parameters, docstring, module, function, name):
