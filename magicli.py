@@ -99,52 +99,45 @@ def pop_positional_args(parameters, kwargs):
 
 
 def build_parser(parameters, docstring):
-    """
-    Defaulted parameters that accept keywords are options. Short options
-    are read from the docstring, e.g. `-t, --times`.
-    """
-    parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
+    """Build a CLI parser from a function signature and documented aliases."""
+    parser = argparse.ArgumentParser(
+        add_help=False, allow_abbrev=False, argument_default=argparse.SUPPRESS
+    )
     shorts = {
         long.replace("-", "_"): short
         for short, long in re.findall(r"(?<![\w-])-(\w), --([\w-]+)", docstring)
     }
-    for parameter in parameters.values():
-        name, kind = parameter.name, parameter.kind
-        cast_to = get_type(parameter)
-        required = parameter.default is parameter.empty
-        positional = {
-            "type": to_bool if cast_to is bool else cast_to,
-            "default": argparse.SUPPRESS,
-        }
-        nargs = None if required else "?"
-
-        if kind is parameter.VAR_KEYWORD:
-            continue
-        if kind is parameter.VAR_POSITIONAL:
-            parser.add_argument(name, nargs="*", **positional)
-            continue
-        is_flag = cast_to in (bool, type(None))
-        if kind is parameter.POSITIONAL_ONLY or (
-            kind is parameter.POSITIONAL_OR_KEYWORD and required and not is_flag
-        ):
-            parser.add_argument(name, nargs=nargs, **positional)
-            continue
-
-        flags = list(dict.fromkeys([f"--{name.replace('_', '-')}", f"--{name}"]))
-        if name in shorts:
-            flags.insert(0, f"-{shorts[name]}")
-        opts = {"dest": name, "default": argparse.SUPPRESS}
-        if is_flag:
-            parser.add_argument(
-                *flags,
-                action="store_const",
-                const=required or not parameter.default,
-                required=required,
-                **opts,
-            )
-        else:
-            parser.add_argument(*flags, type=cast_to, required=required, **opts)
+    for p in parameters.values():
+        if p.kind is not p.VAR_KEYWORD:
+            add_argument(parser, p, shorts.get(p.name))
     return parser
+
+
+def add_argument(parser, param, short):
+    """Register one positional argument, option or flag."""
+    name, kind = param.name, param.kind
+    cast = get_type(param)
+    required = param.default is param.empty
+    flag = cast in (bool, type(None))
+    if kind in (param.POSITIONAL_ONLY, param.VAR_POSITIONAL) or (
+        kind is param.POSITIONAL_OR_KEYWORD and required and not flag
+    ):
+        nargs = None if required else "?"
+        if kind is param.VAR_POSITIONAL:
+            nargs = "*"
+        parser.add_argument(name, nargs=nargs, type=to_bool if cast is bool else cast)
+        return
+
+    flags = [f"-{short}"] if short else []
+    flags.append("--" + name.replace("_", "-"))
+    if "_" in name:
+        flags.append("--" + name)
+    opts = {"dest": name, "required": required}
+    if flag:
+        value = required or not param.default
+        parser.add_argument(*flags, action="store_const", const=value, **opts)
+    else:
+        parser.add_argument(*flags, type=cast, **opts)
 
 
 def get_type(parameter):
