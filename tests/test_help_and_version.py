@@ -3,25 +3,34 @@ from unittest.mock import patch
 import pytest
 
 import magicli
-from magicli import help_from_function, help_from_module
+from magicli import help_from_module
 
 
 def f1(arg, kwarg=1): ...
 
 
-def test_help_from_function():
-    assert help_from_function(f1) == "usage:\n  f1 [--kwarg KWARG] arg"
+def test_main_usage(fake_module, run):
+    def magicli_testmod(arg, kwarg=1): ...
+
+    module = fake_module(magicli_testmod)
+    expected = f"usage: {module.__name__} [--kwarg KWARG] arg"
+    assert run("--help").out.split() == expected.split()
 
 
-def test_help_from_function_with_name():
-    assert help_from_function(f1, "name") == "usage:\n  name f1 [--kwarg KWARG] arg"
+def test_subcommand_usage(fake_module, run):
+    module = fake_module(f1)
+    expected = f"usage: {module.__name__} f1 [--kwarg KWARG] arg"
+    assert expected in " ".join(run("f1", "--help").out.split())
 
 
-def test_usage_for_flags_and_positional_parameters():
-    def job(src, dest=".", /, *files, force: bool, dry_run=False, **extra): ...
+def test_usage_for_flags_and_positional_parameters(fake_module, run):
+    def magicli_testmod(
+        src, dest=".", /, *files, force: bool, dry_run=False, **extra
+    ): ...
 
-    expected = "usage: job --force [--dry-run] src [dest] [files ...]"
-    assert help_from_function(job).split() == expected.split()
+    module = fake_module(magicli_testmod)
+    expected = f"usage: {module.__name__} --force [--dry-run] src [dest] [files ...]"
+    assert run("--help").out.split() == expected.split()
 
 
 def test_keyword_only_usage_matches_parse_error(fake_module, run):

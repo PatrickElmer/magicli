@@ -205,14 +205,6 @@ def is_version_option(arg, docstring):
     return arg in ("-v", "-V") and f"{arg}, --version" in docstring
 
 
-def help_from_function(function, name=None, module=None):
-    """Generate usage from the argument parser and list available commands."""
-    parameters = inspect.signature(function, eval_str=True).parameters
-    parser = build_parser(parameters, inspect.getdoc(function) or "")
-    parser.prog = f"{name} {function.__name__}" if name else function.__name__
-    return help_from_parser(parser, module)
-
-
 def help_from_parser(parser, module=None):
     """Format the parser's usage and any commands exposed by the module."""
     # Keep the usage heading on its own line.
