@@ -319,7 +319,7 @@ def get_description(name):
             except (SyntaxError, ValueError):
                 return None
             doc = ast.get_docstring(tree) or ""
-            return " ".join(doc.split("\n\n")[0].split()) or None
+            return " ".join(doc.partition("\n\n")[0].split()) or None
     return None
 
 
@@ -335,7 +335,7 @@ def get_license_expression(content):
         "MIT License": "MIT",
         "Mozilla Public License Version 2.0": "MPL-2.0",
         "Public domain statement": "Unlicense",
-    }.get(content.split("\n")[0].strip())
+    }.get(content.partition("\n")[0].strip())
 
 
 def detect_path(glob, extensions):

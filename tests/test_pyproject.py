@@ -107,9 +107,15 @@ def test_missing_origin_omits_homepage(project, git_output, remote):
     assert "[project.urls]" not in Path("pyproject.toml").read_text(encoding="utf-8")
 
 
-def test_get_description(project):
-    project(
-        **{"module.py": '"""First  paragraph\nof docstring.\n\nSecond paragraph."""'}
+@pytest.mark.parametrize(
+    "filename", ["module.py", "module/__init__.py", "src/module/__init__.py"]
+)
+def test_get_description(project, filename):
+    project()
+    path = Path(filename)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    path.write_text(
+        '"""First  paragraph\nof docstring.\n\nSecond paragraph."""', encoding="utf-8"
     )
     assert get_description("module") == "First paragraph of docstring."
 
@@ -136,12 +142,13 @@ def test_get_license_expression(content, expression):
     assert get_license_expression(content) == expression
 
 
-def test_cli_with_license(project):
-    project(LICENSE="MIT License")
+@pytest.mark.parametrize("filename", ["LICENSE", "LICENSE.txt"])
+def test_cli_with_license(project, filename):
+    project(**{filename: "MIT License\n\nCopyright"})
     cli(name="name", author="Patrick Elmer", email="patrick@elmer.ws")
     pyproject = Path("pyproject.toml").read_text(encoding="utf-8")
     assert 'license = "MIT"' in pyproject
-    assert 'license-files = ["LICENSE"]' in pyproject
+    assert f'license-files = ["{filename}"]' in pyproject
 
 
 def test_cli_with_kwargs(capsys, project):
