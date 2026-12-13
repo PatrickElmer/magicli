@@ -69,18 +69,48 @@ def test_get_output_not_executable(tmp_path):
 
 
 @pytest.mark.parametrize(
-    "url",
+    ("remote", "expected"),
     [
-        "https://github.com/PatrickElmer/magicli.git",
-        "git@github.com:PatrickElmer/magicli.git",
+        ("https://github.com/aa/bb.git", "https://github.com/aa/bb"),
+        ("https://user:token@github.com/aa/bb.git", "https://github.com/aa/bb"),
+        ("https://token@github.com/aa/bb", "https://github.com/aa/bb"),
+        ("git@github.com:aa/bb.git", "https://github.com/aa/bb"),
+        ("git@github.com:/aa/bb.git", "https://github.com/aa/bb"),
+        ("git://host.org/r.git", "https://host.org/r"),
+        ("ssh://git@gitlab.example.com:2222/g/r.git", "https://gitlab.example.com/g/r"),
+        (
+            "https://git.example.com:8443/aa/bb.git?token=x#frag",
+            "https://git.example.com:8443/aa/bb",
+        ),
+        ("deploy@host.example:team/repo", "https://host.example/team/repo"),
+        ("git@host:123/repo.git", "https://host/123/repo"),
+        ("ssh://u@host:2222/123/repo.git", "https://host/123/repo"),
+        ("git@host:/123/git.git/", "https://host/123/git"),
+        ("git@host:42labs/repo.git", "https://host/42labs/repo"),
+        ("https://host/abc.git/", "https://host/abc"),
+        ("git@host:repo@abc.git", "https://host/repo@abc"),
+        ("https://[::1]:8443/repo", "https://[::1]:8443/repo"),
+        ("user@host:team/123.git", "https://host/team/123"),
+        ("https://u:p@host:443/x.git?token=33", "https://host:443/x"),
     ],
 )
-def test_get_homepage(url):
-    assert get_homepage(url) == "https://github.com/PatrickElmer/magicli"
+def test_get_homepage(remote, expected):
+    assert get_homepage(remote) == expected
+
+
+@pytest.mark.parametrize("remote", [None, ""])
+def test_missing_origin_omits_homepage(project, git_output, remote):
+    project("module.py", git=True)
+    git_output[("git", "remote", "get-url", "origin")] = remote
+    assert get_homepage() is None
+    cli()
+    assert "[project.urls]" not in Path("pyproject.toml").read_text(encoding="utf-8")
 
 
 def test_get_description(project):
-    project(**{"module.py": '"""First  paragraph\nof docstring.\n\nSecond paragraph."""'})
+    project(
+        **{"module.py": '"""First  paragraph\nof docstring.\n\nSecond paragraph."""'}
+    )
     assert get_description("module") == "First paragraph of docstring."
 
 
