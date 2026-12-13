@@ -65,15 +65,13 @@ def call(function, argv, module=None, name=None):
     docstring = inspect.getdoc(function) or ""
     parameters = inspect.signature(function, eval_str=True).parameters
 
-    show_help = check_for_help_and_version(argv, parameters, docstring, module)
-
     try:
-        parser = build_parser(parameters, docstring)
+        parser, options = build_parser(parameters, docstring)
     except argparse.ArgumentError as exc:
         sys.exit(str(exc))
 
     parser.prog = f"{name} {function.__name__}" if name else function.__name__
-    if show_help:
+    if check_for_help_and_version(argv, parameters, docstring, module, options):
         print(help_from_parser(parser, module))
         sys.exit()
 
@@ -109,17 +107,19 @@ def build_parser(parameters, docstring):
     parser = argparse.ArgumentParser(
         add_help=False, allow_abbrev=False, argument_default=argparse.SUPPRESS
     )
-    shorts = {
-        long.replace("-", "_"): short
-        for short, long in re.findall(r"(?<![\w-])-(\w), --([\w-]+)", docstring)
-    }
+    shorts = {}
+    for short, long in re.findall(r"(?<![\w-])(-[^\s-]), --([\w-]+)", docstring):
+        shorts.setdefault(long.replace("-", "_"), []).append(short)
+
+    options = set()
     for p in parameters.values():
         if p.kind is not p.VAR_KEYWORD:
-            add_argument(parser, p, shorts.get(p.name))
-    return parser
+            action = add_argument(parser, p, shorts.get(p.name, ()))
+            options.update(action.option_strings)
+    return parser, options
 
 
-def add_argument(parser, param, short):
+def add_argument(parser, param, shorts):
     """Register one positional argument, option or flag."""
     name, kind = param.name, param.kind
     cast = get_type(param)
@@ -131,19 +131,18 @@ def add_argument(parser, param, short):
         nargs = None if required else "?"
         if kind is param.VAR_POSITIONAL:
             nargs = "*"
-        parser.add_argument(name, nargs=nargs, type=to_bool if cast is bool else cast)
-        return
+        return parser.add_argument(
+            name, nargs=nargs, type=to_bool if cast is bool else cast
+        )
 
-    flags = [f"-{short}"] if short else []
-    flags.append("--" + name.replace("_", "-"))
+    flags = [*shorts, "--" + name.replace("_", "-")]
     if "_" in name:
         flags.append("--" + name)
     opts = {"dest": name, "required": required}
     if flag:
         value = required or not param.default
-        parser.add_argument(*flags, action="store_const", const=value, **opts)
-    else:
-        parser.add_argument(*flags, type=cast, **opts)
+        return parser.add_argument(*flags, action="store_const", const=value, **opts)
+    return parser.add_argument(*flags, type=cast, **opts)
 
 
 def get_type(parameter):
@@ -180,12 +179,12 @@ def to_bool(value):
     raise argparse.ArgumentTypeError(f"invalid bool value: {value!r}")
 
 
-def check_for_help_and_version(argv, parameters, docstring, module):
+def check_for_help_and_version(argv, parameters, docstring, module, options):
     """Handle custom help and version requests, returning True for generated help."""
     if not module or len(argv) != 1:
         return False
     arg = argv[0]
-    if arg == "-h" and "-h, --" in docstring:
+    if arg == "-h" and arg in options:
         return False
     if arg in ("--help", "-h") and "help" not in parameters:
         if not docstring:

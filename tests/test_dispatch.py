@@ -83,3 +83,30 @@ def test_conflicting_short_options_exit_with_error(fake_module, run):
     error = run("command").code
     assert "conflicting option" in error
     assert "-a" in error
+
+
+@pytest.mark.parametrize("doc", ["-h, --help", "-h, --missing", "-h, --target"])
+def test_unregistered_h_shows_help(fake_module, run, doc):
+    def command(target):
+        pytest.fail("Help should exit before calling the command")
+
+    command.__doc__ = doc
+    fake_module(command)
+    result = run("command", "-h")
+    assert result.code is None
+    assert result.out == doc + "\n"
+
+
+@pytest.mark.parametrize("alias", ["-v", "-V", "-?", "-!"])
+def test_multiple_short_aliases(fake_module, run, alias):
+    def command(verbose=False):
+        """
+        -v, --verbose
+        -V, --verbose
+        -?, --verbose
+        -!, --verbose
+        """
+        print(verbose)
+
+    fake_module(command)
+    assert run("command", alias).out == "True\n"
