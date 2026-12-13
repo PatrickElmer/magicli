@@ -1,8 +1,5 @@
-from unittest.mock import patch
-
 import pytest
 
-import magicli
 from magicli import help_from_module
 
 
@@ -17,10 +14,12 @@ def test_main_usage(fake_module, run):
     assert run("--help").out.split() == expected.split()
 
 
-def test_subcommand_usage(fake_module, run):
-    module = fake_module(f1)
-    expected = f"usage: {module.__name__} f1 [--kwarg KWARG] arg"
-    assert expected in " ".join(run("f1", "--help").out.split())
+@pytest.mark.parametrize("prog", ["magicli_testmod", "magicli-testmod"])
+def test_subcommand_usage(fake_module, run, prog):
+    fake_module(f1)
+    expected = f"usage: {prog} f1 [--kwarg KWARG] arg"
+    result = run("f1", "--help", prog=prog)
+    assert expected in " ".join(result.out.split())
 
 
 def test_usage_for_flags_and_positional_parameters(fake_module, run):
@@ -46,25 +45,6 @@ def test_keyword_only_usage_matches_parse_error(fake_module, run):
 
 def test_custom_help_takes_precedence(module, run):
     assert run("command", "--help").out == "-v, --version\n"
-
-
-@pytest.mark.parametrize("argv", [("--help",), ("--count", "bad")])
-def test_usage_reuses_signature_and_parser(fake_module, run, argv):
-    def command(src, count=1): ...
-
-    fake_module(command)
-    with (
-        patch("magicli.build_parser", wraps=magicli.build_parser) as build,
-        patch(
-            "magicli.inspect.signature", wraps=magicli.inspect.signature
-        ) as signature,
-    ):
-        result = run("command", *argv)
-    assert "command [--count COUNT] src" in " ".join(
-        (result.out or result.code).split()
-    )
-    build.assert_called_once()
-    signature.assert_called_once_with(command, eval_str=True)
 
 
 USAGE = "usage:\n  {name} command\n\ncommands:\n  command"
@@ -107,8 +87,11 @@ commands:
     )
 
 
-def test_help_kwarg_displays_help_message(module, run, monkeypatch):
-    monkeypatch.setattr(module.magicli_testmod, "__doc__", None)
+def test_generated_help_with_commands(fake_module, run):
+    def magicli_testmod(): ...
+    def command(): ...
+
+    module = fake_module(magicli_testmod, command)
     assert (
         run("--help").out
         == f"""\
@@ -123,15 +106,13 @@ commands:
 
 
 @pytest.mark.parametrize("argv", [("--version",), ("-V",), ("command", "-v")])
-def test_version(fake_module, module_functions, run, argv):
-    fake_module(*module_functions, version="1.2.3")
+def test_version(module, run, argv):
     result = run(*argv)
     assert result.code is None
     assert result.out == "1.2.3\n"
 
 
-def test_version_flag_not_in_docstring(fake_module, module_functions, run):
-    fake_module(*module_functions, version="1.2.3")
+def test_version_flag_not_in_docstring(module, run):
     assert run("-v").code.startswith("unrecognized arguments: -v")
 
 

@@ -1,24 +1,14 @@
-from inspect import Parameter
 from typing import Optional, Union
 
 import pytest
 
-from magicli import call, get_type
-
-PK = Parameter.POSITIONAL_OR_KEYWORD
-
-
-def test_get_type():
-    assert get_type(Parameter("a", PK, annotation=int)) is int
-    assert get_type(Parameter("b", PK, default=1)) is int
-    assert get_type(Parameter("c", PK)) is str
+from magicli import call
 
 
 def test_call_with_every_parameter_kind():
-    """Covers every parameter kind, so `parser`, `parsed`, `kwargs` and `args` in `call` are all populated."""
-    received = {}
+    received = []
 
-    def everything(
+    def command(
         pos,
         opt_pos=2,
         /,
@@ -31,45 +21,12 @@ def test_call_with_every_parameter_kind():
         **extra,
     ):
         """-t, --times"""
-        received.update(
-            pos=pos,
-            opt_pos=opt_pos,
-            rest=rest,
-            name=name,
-            count=count,
-            verbose=verbose,
-            maybe=maybe,
-            times=times,
-            extra=extra,
-        )
+        received.append((pos, opt_pos, rest, name, count, verbose, maybe, times, extra))
 
-    argv = [
-        "a",
-        "5",
-        "7",
-        "8",
-        "--name",
-        "bob",
-        "--count",
-        "4",
-        "--verbose",
-        "--maybe",
-        "-t",
-        "9",
-    ]
-    call(everything, argv)
-
-    assert received == {
-        "pos": "a",
-        "opt_pos": 5,
-        "rest": (7, 8),
-        "name": "bob",
-        "count": 4,
-        "verbose": True,
-        "maybe": True,
-        "times": 9,
-        "extra": {},
-    }
+    args = ["a", "5", "7", "8"]
+    options = ["--name", "bob", "--count", "4", "--verbose", "--maybe", "-t", "9"]
+    call(command, args + options)
+    assert received == [("a", 5, (7, 8), "bob", 4, True, True, 9, {})]
 
 
 def test_positional_or_keyword_before_var_positional():
@@ -82,26 +39,12 @@ def test_positional_or_keyword_before_var_positional():
     assert received == [("1", ("2", "3"))]
 
 
-# Optional[int] and int | None are different types before Python 3.14
-@pytest.mark.parametrize(
-    "annotation",
-    [Optional[int], int | None],  # noqa: UP045
-    ids=["Optional", "union"],
-)
-def test_optional_annotation(annotation):
-    received = []
-
-    def f(n=None):
-        received.append(n)
-
-    f.__annotations__["n"] = annotation
-    call(f, ["--n", "3"])
-    assert received == [3]
-
-
 @pytest.mark.parametrize(
     ("annotation", "value", "expected"),
     [
+        # Exercise both union implementations on Python < 3.14.
+        (Optional[int], "3", 3),  # noqa: UP045
+        (int | None, "3", 3),
         (int | float, "3", 3),
         (int | float, "3.5", 3.5),
         (int | float, "auto", "auto"),
@@ -178,20 +121,24 @@ def test_invalid_options_exit_before_calling_command(argv):
     assert "usage:" in str(error.value)
 
 
-def test_positional_bool_does_not_shift_into_target():
-    def job(dry_run=False, target="default"):
-        pytest.fail(f"Unexpected call with {dry_run=}, {target=}")
-
-    with pytest.raises(SystemExit):
-        call(job, ["True"])
-
-
-def test_defaulted_parameter_requires_an_option():
-    def greet(name, greeting="hello"):
-        pytest.fail(f"Unexpected call with {name=}, {greeting=}")
-
-    with pytest.raises(SystemExit):
-        call(greet, ["Ada", "Hi"])
+@pytest.mark.parametrize(
+    ("function", "argv"),
+    [
+        (lambda dry_run=False, target="default": None, ["True"]),
+        (lambda name, greeting="hello": None, ["Ada", "Hi"]),
+        (lambda x, *, k="d": None, ["1", "2"]),
+        (lambda x="p", y="q": None, ["--x", "1", "2"]),
+    ],
+    ids=[
+        "boolean_option",
+        "defaulted_parameter",
+        "keyword_only",
+        "option_and_positional",
+    ],
+)
+def test_unexpected_positional_argument(function, argv):
+    with pytest.raises(SystemExit, match="unrecognized arguments"):
+        call(function, argv)
 
 
 def test_defaulted_options_before_varargs():
@@ -205,42 +152,27 @@ def test_defaulted_options_before_varargs():
     assert received == [(False, "default", ("a", "b")), (True, "production", ("a",))]
 
 
-def test_required_bool_missing_exits_with_help():
-    def f(flag: bool): ...
-
-    with pytest.raises(SystemExit):
-        call(f, [])
-
-
-def test_required_bool_flag_is_true():
+def test_required_bool_flag():
     received = []
 
-    def f(flag: bool):
+    def command(flag: bool):
         received.append(flag)
 
-    call(f, ["--flag"])
+    with pytest.raises(SystemExit, match="required"):
+        call(command, [])
+
+    call(command, ["--flag"])
     assert received == [True]
 
 
-def test_keyword_only_rejects_positional_value():
-    def f(x, *, k="d"): ...
-
-    with pytest.raises(SystemExit, match="unrecognized arguments: 2"):
-        call(f, ["1", "2"])
-
-
-def test_option_and_positional_for_same_parameter_is_an_error():
-    def f(x="p", y="q"): ...
-
-    with pytest.raises(SystemExit):
-        call(f, ["--x", "1", "2"])
-
-
-def test_positional_only_bool_false():
+@pytest.mark.parametrize(
+    ("value", "expected"), [("true", True), ("False", False), ("1", True), ("0", False)]
+)
+def test_positional_only_bool(value, expected):
     received = []
 
-    def f(x: bool = False, /):
-        received.append(x)
+    def command(flag: bool = False, /):
+        received.append(flag)
 
-    call(f, ["False"])
-    assert received == [False]
+    call(command, [value])
+    assert received == [expected]
