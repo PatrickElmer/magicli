@@ -13,6 +13,7 @@ import subprocess
 import sys
 import types
 import typing
+from functools import partial
 from importlib import metadata
 from pathlib import Path
 
@@ -146,19 +147,27 @@ def add_argument(parser, param, short):
 
 
 def get_type(parameter):
-    """
-    Determines the type based on function signature annotations or defaults.
-    Falls back to `str` if neither is available. `Optional[X]` and `X | None`
-    are treated as `X`.
-    """
-    if typing.get_origin(parameter.annotation) in (typing.Union, types.UnionType):
-        args = [a for a in typing.get_args(parameter.annotation) if a is not type(None)]
-        return args[0] if len(args) == 1 else str
-    if parameter.annotation is not parameter.empty:
-        return parameter.annotation
-    if parameter.default is not parameter.empty:
-        return type(parameter.default)
-    return str
+    """Infer the argument type from the annotation or default value."""
+    annotation = parameter.annotation
+    if annotation is parameter.empty:
+        return str if parameter.default is parameter.empty else type(parameter.default)
+    if typing.get_origin(annotation) not in (typing.Union, types.UnionType):
+        return annotation
+
+    casts = [t for t in typing.get_args(annotation) if t is not type(None)]
+    if casts[0] is str or casts == [bool]:
+        return casts[0]
+    return partial(convert_union, casts)
+
+
+def convert_union(casts, value):
+    """Return the first successful conversion or the original string."""
+    for cast in casts:
+        try:
+            return to_bool(value) if cast is bool else cast(value)
+        except (ValueError, TypeError, argparse.ArgumentTypeError):
+            continue
+    return value
 
 
 def to_bool(value):

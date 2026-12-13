@@ -75,6 +75,10 @@ pip install <package_name>
 
 ## Advanced use
 
+For unions, magicli tries each non-`None` type in order and keeps the original string if all conversions fail.
+
+For values starting with `-`, use `--number=-1` when an option value starts with a hyphen.
+
 ### Using subcommands
 
 ```python
