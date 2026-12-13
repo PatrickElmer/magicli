@@ -172,9 +172,10 @@ def convert_union(casts, value):
 
 def to_bool(value):
     """Converts a command-line value like `true` or `0` to bool."""
-    if value.lower() in ("true", "1"):
+    lowered = value.lower()
+    if lowered in ("true", "1"):
         return True
-    if value.lower() in ("false", "0"):
+    if lowered in ("false", "0"):
         return False
     raise argparse.ArgumentTypeError(f"invalid bool value: {value!r}")
 
