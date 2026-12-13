@@ -99,6 +99,33 @@ def test_optional_annotation(annotation):
     assert received == [3]
 
 
+def test_positional_bool_does_not_shift_into_target():
+    def job(dry_run=False, target="default"):
+        pytest.fail(f"Unexpected call with {dry_run=}, {target=}")
+
+    with pytest.raises(SystemExit):
+        call(job, ["True"])
+
+
+def test_defaulted_parameter_requires_an_option():
+    def greet(name, greeting="hello"):
+        pytest.fail(f"Unexpected call with {name=}, {greeting=}")
+
+    with pytest.raises(SystemExit):
+        call(greet, ["Ada", "Hi"])
+
+
+def test_defaulted_options_before_varargs():
+    received = []
+
+    def job(dry_run=False, target="default", *files):
+        received.append((dry_run, target, files))
+
+    call(job, ["a", "b"])
+    call(job, ["--dry-run", "--target", "production", "a"])
+    assert received == [(False, "default", ("a", "b")), (True, "production", ("a",))]
+
+
 def test_required_bool_missing_exits_with_help():
     def f(flag: bool): ...
 
