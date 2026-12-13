@@ -305,12 +305,18 @@ def get_output(command):
     return output.removesuffix("\n") or None
 
 
-def get_homepage(url=None):
+def get_homepage(remote=None):
     """Return a homepage url from a git remote url."""
-    url = url or get_output(["git", "remote", "get-url", "origin"]) or ""
-    if url.startswith("git@"):
-        url = "https://" + url.removeprefix("git@").replace(":", "/")
-    return url.removesuffix(".git")
+    if not (remote := remote or get_output(["git", "remote", "get-url", "origin"])):
+        return None
+    start = max(remote.find("@") + 1, remote.find("://") + 3 if "://" in remote else 0)
+    end = min({*map(remote.find, "?#"), len(remote)} - {-1})
+    url = remote[start:end].rstrip("/").removesuffix(".git")
+
+    if remote.startswith("http"):
+        return "https://" + url
+    host, _, path = url.partition("/" if "://" in remote else ":")
+    return f"https://{host.partition(':')[0]}/{path.lstrip('/')}"
 
 
 def get_description(name):
