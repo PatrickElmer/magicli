@@ -33,7 +33,7 @@ def magicli():
     elif inspect.isfunction(function := getattr(module, module.__name__, None)):
         call(function, argv, module)
     else:
-        sys.exit(help_message(help_from_module, module))
+        sys.exit(inspect.getdoc(module) or help_from_module(module) or 1)
 
 
 def is_public_function(module, name):
@@ -64,15 +64,20 @@ def call(function, argv, module=None, name=None):
     docstring = inspect.getdoc(function) or ""
     parameters = inspect.signature(function, eval_str=True).parameters
 
-    check_for_help_and_version(argv, parameters, docstring, module, function, name)
+    show_help = check_for_help_and_version(argv, parameters, docstring, module)
 
     try:
         parser = build_parser(parameters, docstring)
     except argparse.ArgumentError as exc:
         sys.exit(str(exc))
 
+    parser.prog = f"{name} {function.__name__}" if name else function.__name__
+    if show_help:
+        print(help_from_parser(parser, module))
+        sys.exit()
+
     parser.error = lambda message: sys.exit(
-        help_message(help_from_function, function, name, module, error=message)
+        f"{message}\n\n{docstring or help_from_parser(parser, module)}"
     )
     kwargs = vars(parser.parse_intermixed_args(argv))
 
@@ -165,38 +170,29 @@ def to_bool(value):
     raise argparse.ArgumentTypeError(f"invalid bool value: {value!r}")
 
 
-def check_for_help_and_version(argv, parameters, docstring, module, function, name):
-    """
-    Displays the help message for `--help` or `-h`, and version information
-    if `--version` is specified in the docstring.
-    """
+def check_for_help_and_version(argv, parameters, docstring, module):
+    """Handle custom help and version requests, returning True for generated help."""
     if not module or len(argv) != 1:
-        return
-    if argv[0] in ("--help", "-h") and "help" not in parameters:
-        if argv[0] == "-h" and "-h, --" in docstring:
-            return
-        print(help_message(help_from_function, function, name, module))
+        return False
+    arg = argv[0]
+    if arg == "-h" and "-h, --" in docstring:
+        return False
+    if arg in ("--help", "-h") and "help" not in parameters:
+        if not docstring:
+            return True
+        print(docstring)
         sys.exit()
-    args = {
-        "--version": "--version",
-        "-v": "-v, --version",
-        "-V": "-V, --version",
-    }
-    if (doc := args.get(argv[0])) and doc in docstring and "version" not in parameters:
+    if "version" not in parameters and is_version_option(arg, docstring):
         print(get_version(module))
         sys.exit()
+    return False
 
 
-def help_message(help_function, obj, *args, error=None):
-    """
-    Generates a help message for a function or module.
-    Returns the object's docstring if available, otherwise generates the help message
-    using the provided `help_function`.
-    """
-    message = inspect.getdoc(obj) or help_function(obj, *args)
-    if not message:
-        return 1
-    return f"{error}\n\n{message}" if error else message
+def is_version_option(arg, docstring):
+    """Check whether the docstring declares the requested version option."""
+    if arg == "--version":
+        return arg in docstring
+    return arg in ("-v", "-V") and f"{arg}, --version" in docstring
 
 
 def help_from_function(function, name=None, module=None):
@@ -204,6 +200,11 @@ def help_from_function(function, name=None, module=None):
     parameters = inspect.signature(function, eval_str=True).parameters
     parser = build_parser(parameters, inspect.getdoc(function) or "")
     parser.prog = f"{name} {function.__name__}" if name else function.__name__
+    return help_from_parser(parser, module)
+
+
+def help_from_parser(parser, module=None):
+    """Format the parser's usage and any commands exposed by the module."""
     # Keep the usage heading on its own line.
     blocks = [parser.format_usage().rstrip().split(maxsplit=1)]
     if module and (commands := get_commands(module)):
