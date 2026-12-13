@@ -69,3 +69,17 @@ def test_short_option_h_from_docstring(fake_module, run):
 
     fake_module(serve)
     assert run("serve", "-h").out == "True\n"
+
+
+def test_conflicting_short_options_exit_with_error(fake_module, run):
+    def command(one=False, two=False):
+        """
+        -a, --one
+        -a, --two
+        """
+        pytest.fail("A command with conflicting options should not run")
+
+    fake_module(command)
+    error = run("command").code
+    assert "conflicting option" in error
+    assert "-a" in error

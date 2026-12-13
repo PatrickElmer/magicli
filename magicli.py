@@ -66,7 +66,11 @@ def call(function, argv, module=None, name=None):
 
     check_for_help_and_version(argv, parameters, docstring, module, function, name)
 
-    parser = build_parser(parameters, docstring)
+    try:
+        parser = build_parser(parameters, docstring)
+    except argparse.ArgumentError as exc:
+        sys.exit(str(exc))
+
     parser.error = lambda message: sys.exit(
         help_message(help_from_function, function, name, module, error=message)
     )
