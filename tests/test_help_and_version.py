@@ -7,11 +7,33 @@ def f1(arg, kwarg=1): ...
 
 
 def test_help_from_function():
-    assert help_from_function(f1) == "usage:\n  f1 arg [--kwarg]"
+    assert help_from_function(f1) == "usage:\n  f1 [--kwarg KWARG] arg"
 
 
 def test_help_from_function_with_name():
-    assert help_from_function(f1, "name") == "usage:\n  name f1 arg [--kwarg]"
+    assert help_from_function(f1, "name") == "usage:\n  name f1 [--kwarg KWARG] arg"
+
+
+def test_usage_for_flags_and_positional_parameters():
+    def job(src, dest=".", /, *files, force: bool, dry_run=False, **extra): ...
+
+    expected = "usage: job --force [--dry-run] src [dest] [files ...]"
+    assert help_from_function(job).split() == expected.split()
+
+
+def test_keyword_only_usage_matches_parse_error(fake_module, run):
+    def command(*, count: int):
+        print(count)
+
+    module = fake_module(command)
+    usage = f"usage: {module.__name__} command --count COUNT"
+    assert usage in " ".join(run("command", "--help").out.split())
+    assert usage in " ".join(run("command", "3").code.split())
+    assert run("command", "--count", "3").out == "3\n"
+
+
+def test_custom_help_takes_precedence(module, run):
+    assert run("command", "--help").out == "-v, --version\n"
 
 
 USAGE = "usage:\n  {name} command\n\ncommands:\n  command"

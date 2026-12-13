@@ -96,8 +96,8 @@ def pop_positional_args(parameters, kwargs):
 
 def build_parser(parameters, docstring):
     """
-    Builds an argument parser from function parameters. Short options are
-    read from the docstring, e.g. `-t, --times`.
+    Defaulted parameters that accept keywords are options. Short options
+    are read from the docstring, e.g. `-t, --times`.
     """
     parser = argparse.ArgumentParser(add_help=False, allow_abbrev=False)
     shorts = {
@@ -119,7 +119,10 @@ def build_parser(parameters, docstring):
         if kind is parameter.VAR_POSITIONAL:
             parser.add_argument(name, nargs="*", **positional)
             continue
-        if kind is parameter.POSITIONAL_ONLY:
+        is_flag = cast_to in (bool, type(None))
+        if kind is parameter.POSITIONAL_ONLY or (
+            kind is parameter.POSITIONAL_OR_KEYWORD and required and not is_flag
+        ):
             parser.add_argument(name, nargs=nargs, **positional)
             continue
 
@@ -127,7 +130,7 @@ def build_parser(parameters, docstring):
         if name in shorts:
             flags.insert(0, f"-{shorts[name]}")
         opts = {"dest": name, "default": argparse.SUPPRESS}
-        if cast_to in (bool, type(None)):
+        if is_flag:
             parser.add_argument(
                 *flags,
                 action="store_const",
@@ -135,21 +138,9 @@ def build_parser(parameters, docstring):
                 required=required,
                 **opts,
             )
-        elif kind is parameter.KEYWORD_ONLY:
-            parser.add_argument(*flags, type=cast_to, required=required, **opts)
         else:
-            parser.add_argument(*flags, type=cast_to, **opts)
-            parser.add_argument(name, nargs=nargs, action=_StoreOnce, **positional)
+            parser.add_argument(*flags, type=cast_to, required=required, **opts)
     return parser
-
-
-class _StoreOnce(argparse.Action):
-    """Stores a positional value unless the same parameter was given as option."""
-
-    def __call__(self, parser, namespace, values, option_string=None):
-        if hasattr(namespace, self.dest):
-            raise argparse.ArgumentError(self, "given as option and positional")
-        setattr(namespace, self.dest, values)
 
 
 def get_type(parameter):
@@ -212,24 +203,16 @@ def help_message(help_function, obj, *args, error=None):
 
 
 def help_from_function(function, name=None, module=None):
-    """
-    Generates a help message for a function based on its signature.
-    Displays the function name, required positional arguments, and
-    optional keyword arguments with their default values.
-    """
-    message = [name] if name else []
-    message.append(function.__name__)
-    message.extend(map(format_kwarg, inspect.signature(function).parameters.values()))
-    blocks = [["usage:", " ".join(message)]]
+    """Generate usage from the argument parser and list available commands."""
+    parameters = inspect.signature(function, eval_str=True).parameters
+    parser = build_parser(parameters, inspect.getdoc(function) or "")
+    parser.prog = f"{name} {function.__name__}" if name else function.__name__
+    # Keep the usage heading on its own line.
+    blocks = [parser.format_usage().rstrip().split(maxsplit=1)]
     if module and (commands := get_commands(module)):
         blocks[0].append(f"{module.__name__} <command>")
         blocks.append(["commands:", *commands])
     return format_blocks(blocks)
-
-
-def format_kwarg(kwarg):
-    """Formats a parameter as positional or optional argument."""
-    return kwarg.name if kwarg.default is kwarg.empty else f"[--{kwarg.name}]"
 
 
 def help_from_module(module):
