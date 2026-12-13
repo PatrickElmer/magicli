@@ -28,7 +28,7 @@ def magicli():
 
     module = load_module(name)
 
-    if function := is_command(argv, module):
+    if function := get_command(argv, module):
         call(function, argv[1:], module, name)
     elif inspect.isfunction(function := getattr(module, module.__name__, None)):
         call(function, argv, module)
@@ -49,7 +49,7 @@ def is_public_function(module, name):
     return function.__module__ == module.__name__
 
 
-def is_command(argv, module):
+def get_command(argv, module):
     """Returns the function named by `argv[0]` if it is a public command."""
     if argv and is_public_function(module, command := argv[0].replace("-", "_")):
         return getattr(module, command)
