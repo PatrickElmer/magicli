@@ -45,3 +45,27 @@ def test_imported_function_is_not_a_command_without_all(fake_module, run):
     assert run("imported").code == (
         f"usage:\n  {module.__name__} command\n\ncommands:\n  own"
     )
+
+
+def test_help_usage_shows_command_name_as_typed(fake_module, run):
+    def command(): ...
+
+    fake_module(command)
+    assert (
+        "usage:\n  magicli-testmod command"
+        in run("command", "--help", prog="magicli-testmod").out
+    )
+
+
+def test_module_not_found_shows_name_as_typed(run):
+    result = run(prog="magicli-nonexistent-module")
+    assert result.code == "magicli-nonexistent-module: command not found"
+
+
+def test_short_option_h_from_docstring(fake_module, run):
+    def serve(host=False):
+        """-h, --host"""
+        print(host)
+
+    fake_module(serve)
+    assert run("serve", "-h").out == "True\n"

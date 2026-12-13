@@ -19,7 +19,7 @@ from pathlib import Path
 
 def magicli():
     """Parses command-line arguments and calls the appropriate function."""
-    name = Path(sys.argv[0]).name.replace("-", "_")
+    name = Path(sys.argv[0]).name
     argv = sys.argv[1:]
 
     if name == "magicli":
@@ -30,7 +30,7 @@ def magicli():
 
     if function := is_command(argv, module):
         call(function, argv[1:], module, name)
-    elif inspect.isfunction(function := getattr(module, name, None)):
+    elif inspect.isfunction(function := getattr(module, module.__name__, None)):
         call(function, argv, module)
     else:
         sys.exit(help_message(help_from_module, module))
@@ -185,6 +185,8 @@ def check_for_help_and_version(argv, parameters, docstring, module, function, na
     if not module or len(argv) != 1:
         return
     if argv[0] in ("--help", "-h") and "help" not in parameters:
+        if argv[0] == "-h" and "-h, --" in docstring:
+            return
         print(help_message(help_from_function, function, name, module))
         sys.exit()
     args = {
@@ -251,7 +253,7 @@ def format_blocks(blocks, sep="\n  "):
 def load_module(name):
     """Load module from name"""
     try:
-        return importlib.import_module(name)
+        return importlib.import_module(name.replace("-", "_"))
     except ModuleNotFoundError:
         sys.exit(f"{name}: command not found")
 
