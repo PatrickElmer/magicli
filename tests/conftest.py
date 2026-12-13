@@ -1,5 +1,5 @@
 import sys
-from types import SimpleNamespace
+from types import ModuleType, SimpleNamespace
 
 import pytest
 
@@ -64,7 +64,7 @@ def fake_module(monkeypatch):
     """
 
     def make(*functions, doc=None, version=None, all_=True, **named):
-        module = type(sys)(MODULE_NAME)
+        module = ModuleType(MODULE_NAME)
         module.__doc__ = doc
         if version is not None:
             module.__version__ = version
@@ -80,15 +80,8 @@ def fake_module(monkeypatch):
 
 
 @pytest.fixture
-def module_functions():
-    """A main function named like the module and a `command`, for `fake_module`."""
-    return magicli_testmod, command
-
-
-@pytest.fixture
-def module(fake_module, module_functions):
-    """Fake module with the default `module_functions`."""
-    return fake_module(*module_functions)
+def module(fake_module):
+    return fake_module(magicli_testmod, command, version="1.2.3")
 
 
 @pytest.fixture

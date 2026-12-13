@@ -4,23 +4,18 @@ by introspecting its functions and automatically parsing command-
 line arguments based on function signatures.
 """
 
+import argparse
 import ast
 import importlib
 import inspect
+import re
 import subprocess
 import sys
+import types
+import typing
 from functools import partial
 from importlib import metadata
 from pathlib import Path
-
-
-class ParseArgvError(Exception):
-    """Failure to parse argv into args and kwargs based on function parameters and docstring."""
-
-
-def info(message):
-    """Print a status message for the user to stderr."""
-    print(message, file=sys.stderr)
 
 
 def magicli():
@@ -29,23 +24,17 @@ def magicli():
     argv = sys.argv[1:]
 
     if name == "magicli":
-        raise SystemExit(call(cli, argv, sys.modules["magicli"]))
+        call(cli, argv, sys.modules[__name__])
+        return
 
-    module = load_module(name.replace("-", "_"))
+    module = load_module(name)
 
-    if function := get_function_from_argv(argv, module, name.replace("-", "_")):
-        function()
+    if function := get_command(argv, module):
+        call(function, argv[1:], module, name)
+    elif inspect.isfunction(function := getattr(module, module.__name__, None)):
+        call(function, argv, module)
     else:
-        raise SystemExit(help_message(help_from_module, module))
-
-
-def get_function_from_argv(argv, module, name):
-    """Returns the module's function to call based on argv."""
-    if function := is_command(argv, module):
-        return partial(call, function, argv[1:], module, name)
-    if inspect.isfunction(function := getattr(module, name, None)):
-        return partial(call, function, argv, module)
-    return None
+        sys.exit(inspect.getdoc(module) or help_from_module(module) or 1)
 
 
 def is_public_function(module, name):
@@ -61,7 +50,7 @@ def is_public_function(module, name):
     return function.__module__ == module.__name__
 
 
-def is_command(argv, module):
+def get_command(argv, module):
     """Returns the function named by `argv[0]` if it is a public command."""
     if argv and is_public_function(module, command := argv[0].replace("-", "_")):
         return getattr(module, command)
@@ -71,185 +60,158 @@ def is_command(argv, module):
 def call(function, argv, module=None, name=None):
     """
     Converts arguments to function parameters and calls the function.
-    Displays a help message if an exception occurs.
+    Exits with a help message if the arguments cannot be parsed.
     """
     docstring = inspect.getdoc(function) or ""
     parameters = inspect.signature(function, eval_str=True).parameters
 
-    check_for_help_and_version(argv, parameters, docstring, module, function)
-
     try:
-        args, kwargs = parse_argv(argv, parameters, docstring)
-    except ParseArgvError as exc:
-        raise SystemExit(
-            help_message(help_from_function, function, name, module, error=exc.args[0])
-        )
+        parser, options = build_parser(parameters, docstring)
+    except argparse.ArgumentError as exc:
+        sys.exit(str(exc))
 
+    parser.prog = f"{name} {function.__name__}" if name else function.__name__
+    if check_for_help_and_version(argv, parameters, docstring, module, options):
+        print(help_from_parser(parser, module))
+        sys.exit()
+
+    parser.error = lambda message: sys.exit(
+        f"{message}\n\n{docstring or help_from_parser(parser, module)}"
+    )
+    kwargs = vars(parser.parse_intermixed_args(argv))
+
+    args = pop_positional_args(parameters, kwargs)
     function(*args, **kwargs)
 
 
-def parse_argv(argv, parameters, docstring):
-    """Convert argv into args and kwargs."""
-    parameter_list = list(parameters.values())
-    args, kwargs = [], {}
-
-    for key in (iter_argv := iter(argv)):
-        if key.startswith("--"):
-            left, right = parse_kwarg(key[2:], iter_argv, parameters)
-            kwargs[left] = right
-        elif key.startswith("-"):
-            parse_short_options(key[1:], docstring, iter_argv, parameters, kwargs)
-        elif (index := len(args)) >= len(parameter_list):
-            raise ParseArgvError(f"{key}: unknown command")
-        else:
-            args.append(cast_value(key, get_type(parameter_list[index])))
-
-    check_all_args_present(len(args), parameter_list)
-
-    return args, kwargs
-
-
-def check_all_args_present(len_args, parameter_list):
+def pop_positional_args(parameters, kwargs):
     """
-    If the first keyword argument does not have a default value,
-    a positional argument is missing and an error is raised.
+    Removes the values of positional-only and `*args` parameters from `kwargs`
+    and returns them as a list, since these cannot be passed by keyword.
+    With `*args`, the parameters before it must be passed positionally too.
     """
-    if len_args < len(parameter_list):
-        parameter = parameter_list[len_args]
-        if parameter.default is parameter.empty:
-            raise ParseArgvError(f"{parameter.name}: positional argument missing")
+    has_var_positional = any(p.kind is p.VAR_POSITIONAL for p in parameters.values())
+    args = []
+    for parameter in parameters.values():
+        if parameter.kind is parameter.POSITIONAL_ONLY or (
+            has_var_positional and parameter.kind is parameter.POSITIONAL_OR_KEYWORD
+        ):
+            args.append(kwargs.pop(parameter.name, parameter.default))
+        elif parameter.kind is parameter.VAR_POSITIONAL:
+            args.extend(kwargs.pop(parameter.name, []))
+    return args
 
 
-def parse_kwarg(key, argv, parameters):
-    """
-    Parses a single keyword argument from command-line arguments.
-    Handles '=' syntax for inline values. Casts `NoneType` values to `True`
-    and boolean values to `not default`.
-    """
-    key, value = key.split("=", 1) if "=" in key else (key, None)
-    key = key.replace("-", "_")
+def build_parser(parameters, docstring):
+    """Build a CLI parser from a function signature and documented aliases."""
+    parser = argparse.ArgumentParser(
+        add_help=False, allow_abbrev=False, argument_default=argparse.SUPPRESS
+    )
+    shorts = {}
+    for short, long in re.findall(r"(?<![\w-])(-[^\s-]), --([\w-]+)", docstring):
+        shorts.setdefault(long.replace("-", "_"), []).append(short)
 
-    if (parameter := parameters.get(key)) is None:
-        raise ParseArgvError(f"--{key}: unknown long option")
-
-    cast_to = get_type(parameter)
-
-    if value is None:
-        if cast_to is bool:
-            return key, not parameter.default
-        if cast_to is type(None):
-            return key, True
-        value = next_arg(argv)
-
-    return key, cast_value(value, cast_to)
+    options = set()
+    for p in parameters.values():
+        if p.kind is not p.VAR_KEYWORD:
+            action = add_argument(parser, p, shorts.get(p.name, ()))
+            options.update(action.option_strings)
+    return parser, options
 
 
-def next_arg(argv):
-    """Return the next command-line argument or raise a parser error."""
-    try:
-        return next(argv)
-    except StopIteration:
-        raise ParseArgvError("error: missing option value")
+def add_argument(parser, param, shorts):
+    """Register one positional argument, option or flag."""
+    name, kind = param.name, param.kind
+    cast = get_type(param)
+    required = param.default is param.empty
+    flag = cast in (bool, type(None))
+    if kind in (param.POSITIONAL_ONLY, param.VAR_POSITIONAL) or (
+        kind is param.POSITIONAL_OR_KEYWORD and required and not flag
+    ):
+        nargs = None if required else "?"
+        if kind is param.VAR_POSITIONAL:
+            nargs = "*"
+        return parser.add_argument(
+            name, nargs=nargs, type=to_bool if cast is bool else cast
+        )
 
-
-def cast_value(value, cast_to):
-    """Cast a command-line argument value or raise a parser error."""
-    try:
-        return value if cast_to is str else cast_to(value)
-    except (ValueError, TypeError) as exc:
-        raise ParseArgvError(exc.args[0]) if exc.args else ParseArgvError() from exc
-
-
-def parse_short_options(short_options, docstring, iter_argv, parameters, kwargs):
-    """Converts short options into long options and casts into correct types."""
-    for i, short in enumerate(short_options):
-        long = short_to_long_option(short, docstring)
-
-        if (parameter := parameters.get(long)) is None:
-            raise ParseArgvError(f"--{long}: invalid long option")
-
-        cast_to = get_type(parameter)
-
-        if cast_to is bool:
-            kwargs[long] = not parameter.default
-        elif cast_to is type(None):
-            kwargs[long] = True
-        elif i == len(short_options) - 1:
-            kwargs[long] = cast_value(next_arg(iter_argv), cast_to)
-        else:
-            raise ParseArgvError(f"-{short}: expected boolean")
-
-
-def short_to_long_option(short, docstring):
-    """Converts a one character short option to a long option according to the help message."""
-    template = f"-{short}, --"
-    if (start := docstring.find(template)) != -1:
-        start += len(template)
-        if len(docstring) - start > 1:
-            chars = [" ", "\n", "]"]
-            indices = (i for char in chars if (i := docstring.find(char, start)) != -1)
-            return docstring[start : min(indices, default=None)].replace("-", "_")
-    raise ParseArgvError(f"-{short}: invalid short option")
+    flags = [*shorts, "--" + name.replace("_", "-")]
+    if "_" in name:
+        flags.append("--" + name)
+    opts = {"dest": name, "required": required}
+    if flag:
+        value = required or not param.default
+        return parser.add_argument(*flags, action="store_const", const=value, **opts)
+    return parser.add_argument(*flags, type=cast, **opts)
 
 
 def get_type(parameter):
-    """
-    Determines the type based on function signature annotations or defaults.
-    Falls back to `str` if neither is available.
-    """
-    if parameter.annotation is not parameter.empty:
-        return parameter.annotation
-    if parameter.default is not parameter.empty:
-        return type(parameter.default)
-    return str
+    """Infer the argument type from the annotation or default value."""
+    annotation = parameter.annotation
+    if annotation is parameter.empty:
+        return str if parameter.default is parameter.empty else type(parameter.default)
+    if typing.get_origin(annotation) not in (typing.Union, types.UnionType):
+        return annotation
+
+    casts = [t for t in typing.get_args(annotation) if t is not type(None)]
+    if casts[0] is str or casts == [bool]:
+        return casts[0]
+    return partial(convert_union, casts)
 
 
-def check_for_help_and_version(argv, parameters, docstring, module, function):
-    """Displays version information if --version is specified in the docstring."""
+def convert_union(casts, value):
+    """Return the first successful conversion or the original string."""
+    for cast in casts:
+        try:
+            return to_bool(value) if cast is bool else cast(value)
+        except (ValueError, TypeError, argparse.ArgumentTypeError):
+            continue
+    return value
+
+
+def to_bool(value):
+    """Converts a command-line value like `true` or `0` to bool."""
+    lowered = value.lower()
+    if lowered in ("true", "1"):
+        return True
+    if lowered in ("false", "0"):
+        return False
+    raise argparse.ArgumentTypeError(f"invalid bool value: {value!r}")
+
+
+def check_for_help_and_version(argv, parameters, docstring, module, options):
+    """Handle custom help and version requests, returning True for generated help."""
     if not module or len(argv) != 1:
-        return
-    if argv[0] in ("--help", "-h") and "help" not in parameters:
-        print(help_message(help_from_function, function, None, module))
-        raise SystemExit
-    args = {
-        "--version": "--version",
-        "-v": "-v, --version",
-        "-V": "-V, --version",
-    }
-    if (doc := args.get(argv[0])) and doc in docstring and "version" not in parameters:
+        return False
+    arg = argv[0]
+    if arg == "-h" and arg in options:
+        return False
+    if arg in ("--help", "-h") and "help" not in parameters:
+        if not docstring:
+            return True
+        print(docstring)
+        sys.exit()
+    if "version" not in parameters and is_version_option(arg, docstring):
         print(get_version(module))
-        raise SystemExit
+        sys.exit()
+    return False
 
 
-def help_message(help_function, obj, *args, error=None):
-    """
-    Generates a help message for a function or module.
-    Returns the object's docstring if available, otherwise generates the help message
-    using the provided `help_function`.
-    """
-    message = inspect.getdoc(obj) or help_function(obj, *args)
-    return (error + "\n\n" if error else "") + message if message else 1
+def is_version_option(arg, docstring):
+    """Check whether the docstring declares the requested version option."""
+    if arg == "--version":
+        return arg in docstring
+    return arg in ("-v", "-V") and f"{arg}, --version" in docstring
 
 
-def help_from_function(function, name=None, module=None):
-    """
-    Generates a help message for a function based on its signature.
-    Displays the function name, required positional arguments, and
-    optional keyword arguments with their default values.
-    """
-    message = [name] if name else []
-    message.append(function.__name__)
-    message.extend(map(format_kwarg, inspect.signature(function).parameters.values()))
-    blocks = [["usage:", " ".join(message)]]
+def help_from_parser(parser, module=None):
+    """Format the parser's usage and any commands exposed by the module."""
+    # Keep the usage heading on its own line.
+    blocks = [parser.format_usage().rstrip().split(maxsplit=1)]
     if module and (commands := get_commands(module)):
         blocks[0].append(f"{module.__name__} <command>")
         blocks.append(["commands:", *commands])
     return format_blocks(blocks)
-
-
-def format_kwarg(kwarg):
-    """Formats a parameter as positional or optional argument."""
-    return kwarg.name if kwarg.default is kwarg.empty else f"[--{kwarg.name}]"
 
 
 def help_from_module(module):
@@ -273,9 +235,9 @@ def format_blocks(blocks, sep="\n  "):
 def load_module(name):
     """Load module from name"""
     try:
-        return importlib.import_module(name)
-    except ModuleNotFoundError as exc:
-        raise SystemExit(f"{name}: command not found") from exc
+        return importlib.import_module(name.replace("-", "_"))
+    except ModuleNotFoundError:
+        sys.exit(f"{name}: command not found")
 
 
 def get_commands(module):
@@ -311,7 +273,7 @@ def get_project_name():
     if name := input("CLI name: "):
         return name
 
-    raise SystemExit(1)
+    sys.exit(1)
 
 
 def get_output(command):
@@ -325,12 +287,22 @@ def get_output(command):
     return output.removesuffix("\n") or None
 
 
-def get_homepage(url=None):
+def get_homepage(remote=None):
     """Return a homepage url from a git remote url."""
-    url = url or get_output(["git", "remote", "get-url", "origin"]) or ""
-    if url.startswith("git@"):
-        url = "https://" + url.removeprefix("git@").replace(":", "/")
-    return url.removesuffix(".git")
+    remote = remote or get_output(["git", "remote", "get-url", "origin"])
+
+    if not remote:
+        return None
+
+    start = max(remote.find("@") + 1, remote.find("://") + 3 if "://" in remote else 0)
+    end = min({*map(remote.find, "?#"), len(remote)} - {-1})
+    url = remote[start:end].rstrip("/").removesuffix(".git")
+
+    if remote.startswith("http"):
+        return "https://" + url
+
+    host, _, path = url.partition("/" if "://" in remote else ":")
+    return f"https://{host.partition(':')[0]}/{path.lstrip('/')}"
 
 
 def get_description(name):
@@ -346,7 +318,7 @@ def get_description(name):
             except (SyntaxError, ValueError):
                 return None
             doc = ast.get_docstring(tree) or ""
-            return " ".join(doc.split("\n\n")[0].split()) or None
+            return " ".join(doc.partition("\n\n")[0].split()) or None
     return None
 
 
@@ -362,13 +334,18 @@ def get_license_expression(content):
         "MIT License": "MIT",
         "Mozilla Public License Version 2.0": "MPL-2.0",
         "Public domain statement": "Unlicense",
-    }.get(content.split("\n")[0].strip())
+    }.get(content.partition("\n")[0].strip())
 
 
 def detect_path(glob, extensions):
     """Returns only a single path of a glob if it ends with one of the provided extensions."""
     paths = [path for path in Path().glob(glob) if path.suffix in extensions]
     return paths[0] if len(paths) == 1 else None
+
+
+def info(message):
+    """Print a status message for the user to stderr."""
+    print(message, file=sys.stderr)
 
 
 def cli(name="", author="", email="", description="", homepage=""):
@@ -394,7 +371,7 @@ def cli(name="", author="", email="", description="", homepage=""):
         pyproject.exists()
         and input("Overwrite existing pyproject.toml? (yN) ").strip().lower() != "y"
     ):
-        raise SystemExit(1)
+        sys.exit(1)
 
     name = name or get_project_name()
 

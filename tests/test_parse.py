@@ -1,160 +1,178 @@
-import inspect
-from inspect import Parameter
+from typing import Optional, Union
 
 import pytest
 
-from magicli import (
-    ParseArgvError,
-    get_type,
-    parse_argv,
-    parse_kwarg,
-    parse_short_options,
-    short_to_long_option,
-)
-
-PK = Parameter.POSITIONAL_OR_KEYWORD
+from magicli import call
 
 
-def test_parse_kwarg():
-    kwarg = Parameter("kwarg", PK, default="")
-    assert parse_kwarg("kwarg=1", iter([]), {"kwarg": kwarg}) == ("kwarg", "1")
-    assert parse_kwarg("kwarg", iter(["1"]), {"kwarg": kwarg}) == ("kwarg", "1")
+def test_call_with_every_parameter_kind():
+    received = []
+
+    def command(
+        pos,
+        opt_pos=2,
+        /,
+        *rest: int,
+        name,
+        count=1,
+        verbose=False,
+        maybe=None,
+        times: int = 3,
+        **extra,
+    ):
+        """-t, --times"""
+        received.append((pos, opt_pos, rest, name, count, verbose, maybe, times, extra))
+
+    args = ["a", "5", "7", "8"]
+    options = ["--name", "bob", "--count", "4", "--verbose", "--maybe", "-t", "9"]
+    call(command, args + options)
+    assert received == [("a", 5, (7, 8), "bob", 4, True, True, 9, {})]
 
 
-@pytest.mark.parametrize(
-    ("default", "result"),
-    [
-        (True, False),
-        (False, True),
-        (None, True),
-    ],
-)
-def test_parse_kwarg_bool_and_none(default, result):
-    assert parse_kwarg(
-        "kwarg", iter([]), {"kwarg": Parameter("kwarg", PK, default=default)}
-    ) == ("kwarg", result)
+def test_positional_or_keyword_before_var_positional():
+    received = []
 
+    def f(x, *rest):
+        received.append((x, rest))
 
-def test_get_type():
-    assert get_type(Parameter("a", PK, annotation=int)) is int
-    assert get_type(Parameter("b", PK, default=1)) is int
-    assert get_type(Parameter("c", PK)) is str
-
-
-@pytest.mark.parametrize(
-    ("argv", "kwargs"),
-    [
-        (["a", "--kwarg=2"], {"kwarg": 2}),
-        (["a", "--kwarg", "2"], {"kwarg": 2}),
-        (["a", "--kwarg-1=2"], {"kwarg_1": 2}),
-        (["a", "--kwarg-1", "2"], {"kwarg_1": 2}),
-    ],
-)
-def test_parse_argv(argv, kwargs):
-    parameters = inspect.signature(lambda arg, kwarg=1, kwarg_1=1: None).parameters
-    assert parse_argv(argv, parameters, docstring="") == (["a"], kwargs)
+    call(f, ["1", "2", "3"])
+    assert received == [("1", ("2", "3"))]
 
 
 @pytest.mark.parametrize(
-    ("command", "error_message"),
+    ("annotation", "value", "expected"),
     [
-        (["a", "--unknown=2"], "--unknown: unknown long option"),
-        (["a", "--kwarg"], "error: missing option value"),
-        ([], "arg: positional argument missing"),
+        # Exercise both union implementations on Python < 3.14.
+        (Optional[int], "3", 3),  # noqa: UP045
+        (int | None, "3", 3),
+        (int | float, "3", 3),
+        (int | float, "3.5", 3.5),
+        (int | float, "auto", "auto"),
+        (int | None | bool | float, "3.5", 3.5),
+        (int | bool, "false", False),
+        (Union[int, float], "2.5", 2.5),  # noqa: UP007 - exercise typing.Union
+        (float | int, "3", 3.0),
+        (str | int, "3", "3"),
+        (Union[int, str], "42", 42),  # noqa: UP007 - exercise typing.Union
+        (int | str, "auto", "auto"),
+        (int | None, "auto", "auto"),
+        (None | int, "3", 3),
+        (bool | str, "false", False),
+        (bool | str, "auto", "auto"),
     ],
 )
-def test_parse_argv_errors(command, error_message):
-    parameters = inspect.signature(lambda arg, kwarg=1: None).parameters
-    with pytest.raises(ParseArgvError) as error:
-        parse_argv(command, parameters, docstring="")
-    assert error.value.args[0] == error_message
+def test_union_tries_non_none_types_in_order(annotation, value, expected):
+    received = []
+
+    def command(arg, option=None):
+        received.extend((arg, option))
+
+    command.__annotations__ = {"arg": annotation, "option": annotation}
+    call(command, [value, "--option", value])
+    assert received == [expected, expected]
+    assert all(type(item) is type(expected) for item in received)
+
+
+def test_optional_bool_remains_a_flag():
+    received = []
+
+    def command(verbose: bool | None = None):
+        received.append(verbose)
+
+    call(command, [])
+    call(command, ["--verbose"])
+    assert received == [None, True]
 
 
 @pytest.mark.parametrize(
-    ("command", "result"),
+    ("argv", "expected"),
     [
-        (["--kwarg", "''"], "''"),
-        (["--kwarg="], ""),
+        (["--count=3"], (3, "out", False, False, True)),
+        (["--dest="], (1, "", False, False, True)),
+        (["--dest=-draft"], (1, "-draft", False, False, True)),
+        (["--dry-run"], (1, "out", True, False, True)),
+        (["--dry_run"], (1, "out", True, False, True)),
+        (["-dfv"], (1, "out", True, True, False)),
+        (["--verbose"], (1, "out", False, False, False)),
     ],
 )
-def test_parse_argv_empty_kwarg(command, result):
-    parameters = inspect.signature(lambda kwarg="1": None).parameters
-    res = parse_argv(command, parameters, docstring="")
-    assert res == ([], {"kwarg": result})
+def test_option_syntax(argv, expected):
+    received = []
+
+    def command(count=1, dest="out", dry_run=False, force=False, verbose=True):
+        """
+        -d, --dry-run
+        -f, --force
+        -v, --verbose
+        """
+        received.append((count, dest, dry_run, force, verbose))
+
+    call(command, argv)
+    assert received == [expected]
 
 
-def test_parse_argv_with_invalid_type_raises_parse_error():
-    with pytest.raises(ParseArgvError) as error:
-        parse_argv(["not-an-int"], {"arg": Parameter("arg", PK, annotation=int)}, "")
-    assert error.value.args[0] == "invalid literal for int() with base 10: 'not-an-int'"
+@pytest.mark.parametrize("argv", [["--unknown"], ["--count"], ["--count=bad"]])
+def test_invalid_options_exit_before_calling_command(argv):
+    def command(count=1):
+        pytest.fail(f"Unexpected call with {count=}")
+
+    with pytest.raises(SystemExit) as error:
+        call(command, argv)
+    assert "usage:" in str(error.value)
 
 
 @pytest.mark.parametrize(
-    ("default", "result"),
+    ("function", "argv"),
     [
-        (None, True),
-        (True, False),
-        (False, True),
-        ("", "b"),
+        (lambda dry_run=False, target="default": None, ["True"]),
+        (lambda name, greeting="hello": None, ["Ada", "Hi"]),
+        (lambda x, *, k="d": None, ["1", "2"]),
+        (lambda x="p", y="q": None, ["--x", "1", "2"]),
+    ],
+    ids=[
+        "boolean_option",
+        "defaulted_parameter",
+        "keyword_only",
+        "option_and_positional",
     ],
 )
-def test_parse_short_options(default, result):
-    kwargs = {}
-    parse_short_options(
-        short_options="a",
-        docstring="-a, --aa",
-        iter_argv=iter(["b"]),
-        parameters={"aa": Parameter("aa", Parameter.KEYWORD_ONLY, default=default)},
-        kwargs=kwargs,
-    )
-    assert kwargs == {"aa": result}
+def test_unexpected_positional_argument(function, argv):
+    with pytest.raises(SystemExit, match="unrecognized arguments"):
+        call(function, argv)
+
+
+def test_defaulted_options_before_varargs():
+    received = []
+
+    def job(dry_run=False, target="default", *files):
+        received.append((dry_run, target, files))
+
+    call(job, ["a", "b"])
+    call(job, ["--dry-run", "--target", "production", "a"])
+    assert received == [(False, "default", ("a", "b")), (True, "production", ("a",))]
+
+
+def test_required_bool_flag():
+    received = []
+
+    def command(flag: bool):
+        received.append(flag)
+
+    with pytest.raises(SystemExit, match="required"):
+        call(command, [])
+
+    call(command, ["--flag"])
+    assert received == [True]
 
 
 @pytest.mark.parametrize(
-    ("overrides", "message"),
-    [
-        ({"parameters": {}}, "--abc: invalid long option"),
-        ({"docstring": ""}, "-a: invalid short option"),
-        ({"short_options": "aa", "argv": ["aa"]}, "-a: expected boolean"),
-    ],
-    ids=["unknown_parameter", "not_in_docstring", "repeated_non_boolean"],
+    ("value", "expected"), [("true", True), ("False", False), ("1", True), ("0", False)]
 )
-def test_parse_short_options_failures(overrides, message):
-    options = {
-        "short_options": "a",
-        "docstring": "-a, --abc",
-        "argv": ["b"],
-        "parameters": {"abc": Parameter("abc", Parameter.KEYWORD_ONLY)},
-        "kwargs": {},
-    } | overrides
-    options["iter_argv"] = iter(options.pop("argv"))
-    with pytest.raises(ParseArgvError) as error:
-        parse_short_options(**options)
-    assert error.value.args == (message,)
+def test_positional_only_bool(value, expected):
+    received = []
 
+    def command(flag: bool = False, /):
+        received.append(flag)
 
-@pytest.mark.parametrize(
-    "docstring",
-    [
-        "-a, --ab c",
-        "-a, --ab\n",
-        "-a, --ab",
-        "[-a, --ab]",
-    ],
-)
-def test_short_to_long_option(docstring):
-    assert short_to_long_option("a", docstring) == "ab"
-
-
-@pytest.mark.parametrize(
-    "docstring",
-    [
-        "",
-        "-a, --",
-        "-a, --a",
-    ],
-)
-def test_short_to_long_option_failures(docstring):
-    with pytest.raises(ParseArgvError) as error:
-        short_to_long_option("a", docstring)
-    assert error.value.args[0] == "-a: invalid short option"
+    call(command, [value])
+    assert received == [expected]

@@ -27,6 +27,10 @@ calling `magicli` creates this CLI:
 
 (animated terminal created with [clivio](https://patrickelmer.github.io/clivio))
 
+Run `hello Ada` to use the default greeting or `hello Ada --greeting Hi` to
+override it. Defaulted parameters that accept keywords must be supplied as
+options. Positional-only parameters (before `/`) and `*args` stay positional.
+
 ## Quick start
 
 ### Install magicli
@@ -70,6 +74,10 @@ pip install <package_name>
 ```
 
 ## Advanced use
+
+For unions, magicli tries each non-`None` type in order and keeps the original string if all conversions fail.
+
+For values starting with `-`, use `--number=-1` when an option value starts with a hyphen.
 
 ### Using subcommands
 
