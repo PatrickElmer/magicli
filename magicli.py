@@ -350,7 +350,7 @@ def info(message):
 
 def cli(name="", author="", email="", description="", homepage=""):
     """
-    magiCLI✨
+    magiᴄʟɪ✨
 
     Generates a "pyproject.toml" configuration file for a module and sets up the project script.
     The CLI name must be the same as the module name.
