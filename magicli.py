@@ -80,17 +80,19 @@ def call(function, argv, module=None, name=None):
     )
     kwargs = vars(parser.parse_intermixed_args(argv))
 
-    args = pop_positional_args(parameters, kwargs)
+    args = pop_positional_arguments(parameters, kwargs)
     function(*args, **kwargs)
 
 
-def pop_positional_args(parameters, kwargs):
+def pop_positional_arguments(parameters, kwargs):
     """
     Removes the values of positional-only and `*args` parameters from `kwargs`
     and returns them as a list, since these cannot be passed by keyword.
     With `*args`, the parameters before it must be passed positionally too.
     """
-    has_var_positional = any(p.kind is p.VAR_POSITIONAL for p in parameters.values())
+    has_var_positional = any(
+        parameter.kind is parameter.VAR_POSITIONAL for parameter in parameters.values()
+    )
     args = []
     for parameter in parameters.values():
         if parameter.kind is parameter.POSITIONAL_ONLY or (
@@ -107,42 +109,46 @@ def build_parser(parameters, docstring):
     parser = argparse.ArgumentParser(
         add_help=False, allow_abbrev=False, argument_default=argparse.SUPPRESS
     )
-    shorts = {}
+    short_options = {}
     for short, long in re.findall(r"(?<![\w-])(-[^\s-]), --([\w-]+)", docstring):
-        shorts.setdefault(long.replace("-", "_"), []).append(short)
+        short_options.setdefault(long.replace("-", "_"), []).append(short)
 
     options = set()
     for p in parameters.values():
         if p.kind is not p.VAR_KEYWORD:
-            action = add_argument(parser, p, shorts.get(p.name, ()))
+            action = add_argument(parser, p, short_options.get(p.name, ()))
             options.update(action.option_strings)
     return parser, options
 
 
-def add_argument(parser, param, shorts):
+def add_argument(parser, parameter, short_options):
     """Register one positional argument, option or flag."""
-    name, kind = param.name, param.kind
-    cast = get_type(param)
-    required = param.default is param.empty
+    name, kind = parameter.name, parameter.kind
+    cast = get_type(parameter)
+    required = parameter.default is parameter.empty
     flag = cast in (bool, type(None))
-    if kind in (param.POSITIONAL_ONLY, param.VAR_POSITIONAL) or (
-        kind is param.POSITIONAL_OR_KEYWORD and required and not flag
-    ):
-        nargs = None if required else "?"
-        if kind is param.VAR_POSITIONAL:
-            nargs = "*"
+    positional = kind in (parameter.POSITIONAL_ONLY, parameter.VAR_POSITIONAL) or (
+        kind is parameter.POSITIONAL_OR_KEYWORD and required and not flag
+    )
+
+    if positional:
+        if kind is parameter.VAR_POSITIONAL:
+            argument_count = "*"
+        else:
+            argument_count = None if required else "?"
         return parser.add_argument(
-            name, nargs=nargs, type=to_bool if cast is bool else cast
+            name, nargs=argument_count, type=to_bool if cast is bool else cast
         )
 
-    flags = [*shorts, "--" + name.replace("_", "-")]
+    flags = [*short_options, "--" + name.replace("_", "-")]
     if "_" in name:
         flags.append("--" + name)
-    opts = {"dest": name, "required": required}
-    if flag:
-        value = required or not param.default
-        return parser.add_argument(*flags, action="store_const", const=value, **opts)
-    return parser.add_argument(*flags, type=cast, **opts)
+
+    argument_options = {
+        "action": "store_const",
+        "const": required or not parameter.default
+    } if flag else {"type": cast}
+    return parser.add_argument(*flags, dest=name, required=required, **argument_options)
 
 
 def get_type(parameter):
