@@ -1,3 +1,5 @@
+from typing import Annotated
+
 import pytest
 
 
@@ -48,6 +50,15 @@ def test_short_option_h_from_docstring(fake_module, run):
 
     fake_module(serve)
     assert run("serve", "-h").out == "True\n"
+
+
+def test_short_option_h_from_annotated(fake_module, run):
+    def serve(host: Annotated[bool, "-h"] = False):
+        print(host)
+
+    fake_module(serve)
+    assert run("serve", "-h").out == "True\n"
+    assert "-h" in run("serve", "--help").out
 
 
 def test_conflicting_short_options_exit_with_error(fake_module, run):

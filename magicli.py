@@ -103,7 +103,7 @@ def pop_positional_args(parameters, kwargs):
 
 
 def build_parser(parameters, docstring):
-    """Build a CLI parser from a function signature and documented aliases."""
+    """Build a CLI parser with aliases from the docstring and Annotated metadata."""
     parser = argparse.ArgumentParser(
         add_help=False, allow_abbrev=False, argument_default=argparse.SUPPRESS
     )
@@ -121,6 +121,16 @@ def build_parser(parameters, docstring):
 
 def add_argument(parser, param, shorts):
     """Register one positional argument, option or flag."""
+    if typing.get_origin(param.annotation) is typing.Annotated:
+        annotation, *extras = typing.get_args(param.annotation)
+        param = param.replace(annotation=annotation)
+        aliases = [
+            short
+            for short in extras
+            if isinstance(short, str) and len(short) == 2 and short.startswith("-")
+        ]
+        shorts = dict.fromkeys([*shorts, *aliases])
+
     name, kind = param.name, param.kind
     cast = get_type(param)
     required = param.default is param.empty
