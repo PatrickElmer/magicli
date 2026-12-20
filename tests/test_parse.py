@@ -1,8 +1,39 @@
-from typing import Optional, Union
+from typing import Annotated, Optional, Union
 
 import pytest
 
 from magicli import call
+
+
+@pytest.mark.parametrize("option", ["-n", "-N", "-c", "--count"])
+def test_annotated_aliases_combine_with_docstring(option):
+    received = []
+
+    def command(count: Annotated[int | None, "-n", "-N"] = None):
+        """
+        -n, --count
+        -c, --count
+        """
+        received.append(count)
+
+    call(command, [option, "3"])
+    assert received == [3]
+
+
+def test_annotated_parameters_keep_their_kind_and_type():
+    received = []
+
+    def command(
+        number: Annotated[int, "description", 42],
+        *,
+        output: Annotated[str, "-o"],
+        verbose: Annotated[bool, "-v"] = False,
+    ):
+        received.append((number, output, verbose))
+
+    call(command, ["2", "-o", "file", "-v"])
+    call(command, ["3", "--output", "other"])
+    assert received == [(2, "file", True), (3, "other", False)]
 
 
 def test_call_with_every_parameter_kind():

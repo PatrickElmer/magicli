@@ -79,6 +79,24 @@ For unions, magicli tries each non-`None` type in order and keeps the original s
 
 For values starting with `-`, use `--number=-1` when an option value starts with a hyphen.
 
+### Short options
+
+Use `typing.Annotated` to add short options alongside the usual long names.
+
+```python
+# hello.py
+from typing import Annotated
+
+def hello(name, times: Annotated[int, "-t"] = 1, loud: Annotated[bool, "-l"] = False):
+    for _ in range(times):
+        print(name.upper() if loud else name)
+```
+
+`hello Ada -t 2 -l` is equivalent to `hello Ada --times 2 --loud`.
+You can specify multiple aliases, such as `Annotated[int, "-t", "-T"]`, and
+combine them with docstring aliases like `-n, --times`. Positional arguments
+stay positional.
+
 ### Using subcommands
 
 ```python
