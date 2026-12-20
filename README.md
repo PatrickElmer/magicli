@@ -87,15 +87,12 @@ Use `typing.Annotated` to add short options alongside the usual long names.
 # hello.py
 from typing import Annotated
 
-def hello(name, times: Annotated[int, "-t"] = 1, loud: Annotated[bool, "-l"] = False):
+def hello(name, times: Annotated[int, "-t"] = 1):
     for _ in range(times):
-        print(name.upper() if loud else name)
+        print("hello", name)
 ```
 
-`hello Ada -t 2 -l` is equivalent to `hello Ada --times 2 --loud`.
-You can specify multiple aliases, such as `Annotated[int, "-t", "-T"]`, and
-combine them with docstring aliases like `-n, --times`. Positional arguments
-stay positional.
+You can specify multiple aliases, such as `Annotated[int, "-t", "-T"]`, and combine them with docstring aliases like `-n, --times`.
 
 ### Using subcommands
 
